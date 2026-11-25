@@ -4269,6 +4269,41 @@ wiring rationale and for two Minors deliberately left unfixed.
   activated venv but not in veny's own tool environment — this needs its
   own plan and its own user ruling, not a fix folded into this review pass.
 
+- **The "all required packages are already installed" branch launches under
+  veny's own interpreter, while classification ran against `python3` on
+  PATH** (found 2026-11-25, writing the upgrade guide; pre-existing, not in
+  any earlier entry). `pipeline.run` classifies against `ek.find_python()`
+  (the first of `python3`, `python3.12` on PATH that is >= 3.12): the stdlib
+  index and the probe venv both use it. But when nothing needs installing it
+  launches `run_script(sys.executable, ...)`, and under `uv tool install
+  veny` `sys.executable` is the tool environment's interpreter, which need
+  not match. Under the old alias install the two were the same `python3`, so
+  the tool install made this reachable. **Measured live** with veny 0.2.4 and
+  emmykit 0.7.0, python3 on PATH = 3.12.16, veny's own = 3.13.14: a
+  stdlib-only script printing `sys.version` ran on 3.13.14, and `import cgi`
+  (stdlib in 3.12, removed in 3.13) was classified as installed and died
+  with `ModuleNotFoundError: No module named 'cgi'`. User-side workaround:
+  install the tool on the interpreter `find_python` will pick (`uv tool
+  install --python <that path> veny`). **No owner assigned.** The fix is
+  probably to launch with `venv_build_interpreter(target.python_command)`,
+  but it needs a live run under a tool-install shape, the same as the
+  activated-virtualenv entry above.
+- **Custom-module pickles left by the single-file veny steer the packaged
+  one** (measured 2026-11-25, same rehearsal). `dict_of_custom_modules`
+  loads the newest `.veny_custom_modules_<host>_<ts>.pkl` in the cwd and
+  never rebuilds it unless `--rc` or `--no-cache` is passed. The alias-era
+  veny ran as `python3 ~/veny.py`, so its `sys.path[0]` was `~` and its
+  pickles map every `.py` stem under the home directory. Measured: a 2025
+  pickle mapping `yaml` to a stray `~/oldstuff/yaml.py` made 0.2.4 report
+  `Uninstalled imports: []` and launch, and the run failed with
+  `ModuleNotFoundError: No module named 'yaml'`. Deleting the pickle made the
+  next `--justprint` list `yaml` as uninstalled. Old `.mypy_*` pickles (from
+  before the 2025-09-10 rename) do not match and are inert. The upgrade
+  guidance is to delete the old pickles before the first run. In code, the
+  cause is a cache with no invalidation at all; a pickle could record
+  veny's version or `sys.path` and be ignored when either differs. **No
+  owner assigned.**
+
 ## Open questions
 
 - None currently blocking.
