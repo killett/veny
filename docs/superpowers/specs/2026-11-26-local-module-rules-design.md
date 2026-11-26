@@ -1,0 +1,257 @@
+# Local modules by Python's rules — design
+
+**Status:** draft 2026-11-26, awaiting the owner's review. Parts 1, 3 and 4
+follow the direction the owner approved in conversation on 2026-11-26. Part 2
+was found while writing this document, after that approval, and can be cut.
+**Scope:** how veny decides that an imported name needs no package installed,
+because it is the user's own code or is already available. Removes the
+custom-module pickle cache and the directory-tree search, keeps the launch
+directory out of veny's two helper subprocesses, adds two log messages, and
+tests the result against the interpreter itself. No change to how packages
+are resolved, installed, cached or run.
+
+## Problem
+
+Apart from names it is told never to install, veny installs nothing for an
+import name in three cases: the name is standard library, the name is a
+"custom module" (the user's own code), or the target interpreter can already
+import it. The second and third are decided from
+evidence that has nothing to do with what Python will do when the script
+runs. A file or folder that merely shares a name with a package is enough to
+make veny skip the install, and the script then dies with
+`ModuleNotFoundError`.
+
+Measured on `main` at `13fb979` on 2026-11-26, with veny launched the way the
+console script launches it (a launcher file in its own `bin` folder), unless
+a row says otherwise. Names are made up so that PyPI cannot have them.
+
+| # | Layout | What Python does | What veny does |
+|---|---|---|---|
+| 1 | An old `.veny_custom_modules_*.pkl` in the launch directory maps `yaml` to an unrelated `~/oldstuff/yaml.py` | needs PyYAML | skips the install (veny 0.2.4 from PyPI, 2026-11-25 rehearsal) |
+| 2 | A stray file two folders below a `PYTHONPATH` folder | cannot import it | skips the install |
+| 3 | A stray file below the launch directory, veny run as `python -m veny` | cannot import it | skips the install |
+| 4 | A stray file in the launch directory; the script lives in another folder | cannot import it | reports "YES - installed", skips the install |
+| 5 | A data folder `yaml/` holding no Python files, beside the script | imports the real PyYAML when it is installed | reports "YES - installed", skips the install |
+| 6 | The launch directory holds a file that writes a marker when imported; the script, elsewhere, imports that name | never imports it | executes the file during analysis, even with `--justprint` |
+| 7 | The launch directory holds a file called `json.py` | not involved | veny's interpreter probe executes it and alias resolution degrades |
+| 8 | Inside a package, a file beside a module that imports that name absolutely | cannot import it | skips the install |
+
+The launch directory is the directory veny is started from.
+
+Two causes account for rows 1 to 7.
+
+**Cause A, rows 1 to 3: the cache and the tree search.**
+`analysis/custom_modules.dict_of_custom_modules` loads the newest pickle in
+the launch directory and never invalidates it. With no pickle it walks every
+non-standard directory on veny's *own* `sys.path`, recursively, and maps each
+`.py` file stem and each `__init__.py` folder, at any depth, to its bare
+name. `classify.split_imports` treats every name in that map as a custom
+module. Python only imports top-level names from a path folder, and veny's own
+`sys.path` is not the script's. In the rehearsal, deleting the pickle made the
+next `--justprint` list `yaml` as uninstalled. Pickles from before the
+2025-09-10 rename are named `.mypy_*`, do not match, and are inert.
+
+What veny's own `sys.path` holds depends on how veny was started: the
+launcher's folder plus `PYTHONPATH` for the `veny` command, and the launch
+directory plus `PYTHONPATH` for `python -m veny`, which is what `pixi run
+veny` uses.
+
+**Cause B, rows 4 to 7: the helper subprocesses see the launch directory.**
+`verify.run_import_check_in_venv` and `alias_index.probe_interpreter` each run
+`python -c ...`. For `-c`, Python puts the current directory first on
+`sys.path`. The import check calls `import_module`, so any module in the
+launch directory satisfies it and is executed, and any folder there satisfies
+it as a namespace package.
+
+Row 8 has a third cause and is not fixed here; see "Not fixed here".
+
+### Why the tree search exists
+
+The single-file veny ran as `python3 ~/veny.py`. With `veny.py` in the home
+directory, its `sys.path[0]` was home. The walk therefore recognised any
+module of the user's
+anywhere under home, and the pickle existed because that walk was slow. The
+packaged veny's own `sys.path` holds nothing of the user's, so the search has
+lost its purpose and kept its hazards.
+
+Measured by calling the walk directly on two directories, which is what
+`python -m veny` started there would walk:
+
+- This container's home: 3.6 s, 617 names, including `numpy`, `requests` and
+  `click`, all pointing into `~/.cache/uv`, the cache uv fills when veny
+  installs packages.
+- `/workspace`: 0.4 s, 135 names, including `typing_extensions`, pointing at a
+  conda test file under `.pixi`.
+
+For the `veny` command the walk covers only the launcher's folder and
+`PYTHONPATH`. It took 5 ms here.
+
+## Decision
+
+veny installs nothing for a name only when one of these holds:
+
+1. It is standard library (unchanged).
+2. It is the user's own: a module or package at the **top level** of a folder
+   Python will search for this script. Those folders are the importing file's
+   folder (unchanged), each `PYTHONPATH` folder, and each folder added by a
+   `sys.path` line veny can read (unchanged).
+3. The target interpreter already provides it, judged **without** the launch
+   directory on the path.
+
+No cache, no tree search, and no dependence on how veny was started or on
+files left behind by an older veny.
+
+## Design
+
+### Part 1: the cache and the tree search go
+
+- `analysis/custom_modules.py` loses `dict_of_custom_modules`, the pickle
+  load and save, and the filename helpers that only match pickle names. It
+  gains `pythonpath_roots(settings, environ)`, which returns the `PYTHONPATH`
+  entries that are existing directories, in order. Relative entries resolve
+  against the launch directory and an empty entry means the launch directory,
+  as they do for Python (measured). Entries `is_standard_path` rejects are
+  left out, so a `PYTHONPATH` that points at a `site-packages` folder is still
+  answered by the import check, not scanned as the user's source.
+  `settings.search_above_this_dir` keeps its meaning and filters these
+  folders as it filtered `sys.path` entries.
+- `pipeline.run` builds `ImportScan(sys_path_hints=...)` from those folders
+  and no longer seeds `custom_modules`. `process_import` already looks for
+  `name.py` and `name/__init__.py` at the top of each hint folder, so no new
+  lookup code is needed. veny's own `sys.path` is never read.
+- `--rc` is removed. argparse then rejects it with status 2, like the other
+  retired flags. `--no-cache` keeps its venv meaning and loses the sentence
+  about the custom-module cache.
+- Leftover pickles are never read and nothing is printed about them.
+  `--blank-slate` still deletes them.
+
+What stops being recognised: a module nested below a `PYTHONPATH` folder, a
+module below the launch directory under `python -m veny`, and a module beside
+the launcher. Python cannot import any of them without a `sys.path` line.
+
+### Part 2: the helper subprocesses stop seeing the launch directory
+
+- Both `python -c` call sites run with `PYTHONSAFEPATH=1` added to the
+  child's environment. Python 3.11 and later then do not put the current
+  directory on `sys.path`; `PYTHONPATH` is still honoured, as it is in the
+  real run. An environment variable is used instead of the `-P` flag because
+  an interpreter older than 3.11 ignores the variable but rejects the flag,
+  and the activated-virtualenv branch can meet such an interpreter. The
+  script itself is launched exactly as before.
+- The scanner recognises a folder with no `__init__.py` as the user's package
+  when a `.py` file exists somewhere inside it (the search stops at the first
+  one). It looks in the two places it already looks for files and packages:
+  beside the importing file, and at the top of each hint folder. The folder's
+  modules are not scanned for their own imports.
+
+The second bullet exists only to prevent a regression from the first. Today a
+folder without `__init__.py` beside the script "works" solely through the
+leak, and only when veny is started from the script's folder. Measured with
+the variable set and no scanner change: `from zznspkg import mod` went from
+running to being sent to PyPI.
+
+Measured with the variable exported for a whole veny run, as a prototype of
+this change: rows 4 and 5 list the name as uninstalled, and rows 6 and 7
+leave no marker file.
+
+### Part 3: veny says what it decided
+
+- The INFO line for a custom module shows the file or folder that made veny
+  treat the name as the user's. Today the path is logged only at DEBUG.
+- veny logs a WARNING for each `sys.path` statement it cannot turn into a
+  folder: an `append` or `insert` whose argument it cannot evaluate, an
+  assignment it cannot evaluate, and `extend` and `+=`, which it does not
+  interpret. The message gives the file, the line and the source text, and
+  says that modules in that folder will not be recognised as the user's. It
+  is emitted wherever `sys.path` lines are scanned today: the script and the
+  local modules reached through top-level imports. A readable path that does
+  not exist on this machine is not warned about.
+
+### Part 4: tests against the interpreter
+
+A new differential test file builds each layout in a temporary directory and
+compares two answers.
+
+- **Python's answer.** A real interpreter runs a small file placed where the
+  importing file is, executes the layout's `sys.path` lines, and reports
+  `importlib.util.find_spec(name)`. The name is the user's when the spec is
+  found inside the layout, with one stated policy on top: a namespace hit
+  counts only when the folder holds a `.py` file.
+- **veny's answer.** The real scan and the real classification, with the real
+  import check run against the test interpreter and the alias index stubbed
+  so nothing reaches the network.
+
+The layouts are rows 1 to 7 as negatives, plus these positives: a module, a
+package and a folder without `__init__.py` beside the script; a top-level
+module in a `PYTHONPATH` folder; a quoted path in the script; a quoted path in
+a helper module. Row 8 is included as an expected failure that names the gap.
+
+Each change also gets unit tests written first and seen to fail, following the
+`test-design` skill. Tests that pin the cache (`test_a_pickle_of_string_paths_
+loads_as_paths`, the two `use_cache` wiring tests, the empty-cache message
+test) are replaced by tests of the new behaviour, not deleted without a
+successor. The gates are unchanged: ruff, ruff format and pytest green, mypy
+at its 23-error ceiling.
+
+## Not fixed here
+
+Each of these is recorded so that it is a known limit and not a surprise.
+
+1. **Row 8.** Inside a package, a sibling file still makes an absolute import
+   count as the user's. `process_import` looks beside the importing file, and
+   relative imports (`from .x import y`) depend on that same lookup because
+   the collector drops the import level. Fixing it means separating relative
+   from absolute imports in the scanner.
+2. **Path lines veny cannot read.** A module in a folder added through a
+   variable, `__file__`, `~`, `Path.home()` or an environment variable is not
+   recognised. Of seven spellings tested, only a plain quoted path was read.
+   veny then asks PyPI for the name. Part 3 makes this visible. The owner's
+   old `univ_defs` preamble is this case: the helper's line is
+   `sys.path.append(str(univ_defs_dir))`. The owner has since converted those
+   scripts to `import emmykit as ek`, which runs correctly on `main`
+   (measured: a venv with emmykit 0.7.0, exit 0).
+3. **A name PyPI does not have.** veny still refuses to run the script
+   ("Could not find a package that provides the import", status 1).
+4. **Folders without `__init__.py`.** Their modules are still not scanned for
+   their own imports.
+5. **A bare data folder at the top of a `PYTHONPATH` folder** still satisfies
+   the import check (measured with the Part 2 prototype: "YES - installed").
+6. **Relative quoted paths.** veny resolves `sys.path.append("lib")` against
+   the file's folder; Python resolves it against the launch directory.
+7. **`sys.path` lines in modules first reached from inside a function** are
+   not scanned.
+8. **The interpreter mismatch** in the "all packages already installed"
+   branch stays in PROGRESS.md's Deferred items.
+
+## Consequences for upgrading
+
+- Old pickles become inert on every machine, so the upgrade needs no pickle
+  cleanup. Until this is released, the 0.2.4 guidance stands: delete them
+  before the first run.
+- A command line or cron entry that passes `--rc` exits with status 2.
+- A script loses recognition of a module only when all three of these hold:
+  the module sits below a `PYTHONPATH` folder (or below the launch directory
+  under `python -m veny`), it is not at that folder's top level, and the
+  script reaches it through a path line veny cannot read. veny then handles
+  the name as item 2 of "Not fixed here" describes, with the Part 3 warning.
+
+This would ship as 0.2.5. The release follows `RELEASING.md` and is a
+separate, owner-triggered step.
+
+## Documentation
+
+- README: the `custom_modules.py` line in the structure listing, and a
+  sentence in "Upgrading from the alias install" saying old pickles are
+  ignored from 0.2.5.
+- PROGRESS.md: the deferred item about pickles moved here on 2026-11-26.
+
+## Decisions for the owner
+
+1. **Part 2, in or out.** Recommended in: rows 4 to 7 are the same failure as
+   the one that started this, through a different door. Out means a smaller
+   change and those four rows stay as measured.
+2. **`--rc`.** Removed outright, as the owner answered when first asked, or
+   kept as an accepted flag that does nothing.
+3. **Leftover pickles.** Ignored silently, as written, or mentioned once per
+   run in a log line.
+4. **Row 8.** Left for a follow-up, as written, or included here.

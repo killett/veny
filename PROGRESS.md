@@ -44,7 +44,10 @@ gotchas ledger.
   | **4b** `docs/superpowers/plans/2026-08-21-last-used-persistence.md` (executed, complete on branch `last-used-persistence`) | The `LastUsed` persistence change (design amendment 9), which breaks the `ek.Options` coupling and deletes `run_options.py`, the `cli.Options` re-export, `pathlibcutoff` and its two readers, and the test references in both spellings. Also deletes `json_types.py` and the pickle `PATHLIB_CUTOFF`, and stops `find_match_dir_in_cache` mutating the `argparse.Namespace` (user rulings, 2026-08-21). |
   | **4c** `docs/superpowers/plans/2026-08-23-behaviour-changes-4c.md` (executed, complete on branch `behaviour-changes-4c`) | The remaining behaviour changes: the in-virtualenv guard (USER RULING 2026-08-20), `--feeling-lucky`'s missing signal normalization, latent defects 1 and 3, and the residual dead arguments. |
 
-**Next action:** **none -- a free choice from Deferred items.** The
+**Next action:** **the owner reviews
+`docs/superpowers/specs/2026-11-26-local-module-rules-design.md`** (branch
+`local-module-rules`; see "Local modules by Python's rules" below). No plan
+and no code until that design is approved. The
 2026-10-21/22 hygiene pass (below) is merged to `main` at `a02d578`; local
 `main` is 62 commits ahead of `origin/main` (2026-10-22) and has not been
 pushed. veny 0.2.3,
@@ -111,6 +114,19 @@ record, kept for its decisions and gotchas.
 
 Future releases need only: bump `__version__` in `src/veny/__init__.py`,
 commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
+
+### Local modules by Python's rules (2026-11-26): design drafted, awaiting review
+
+- Design doc: `docs/superpowers/specs/2026-11-26-local-module-rules-design.md`
+  (draft, not yet approved). It carries the measurements, the decision, what
+  is deliberately not fixed, and four decisions left to the owner.
+- Branch: `local-module-rules`, off `main` at `13fb979`. It holds the design
+  doc and this entry only.
+- Plan: none yet. It is written after the design is approved.
+- Origin: the deferred item "custom-module pickles left by the single-file
+  veny steer the packaged one" (2026-11-25) became active work and moved into
+  the design doc. An earlier attempt that only deleted the cache was discarded
+  on 2026-11-26 before anything was committed.
 
 ### emmykit 0.7.0 bridge (2026-10-19): merged at `258bc74`, released as 0.2.3
 
@@ -4288,21 +4304,6 @@ wiring rationale and for two Minors deliberately left unfixed.
   probably to launch with `venv_build_interpreter(target.python_command)`,
   but it needs a live run under a tool-install shape, the same as the
   activated-virtualenv entry above.
-- **Custom-module pickles left by the single-file veny steer the packaged
-  one** (measured 2026-11-25, same rehearsal). `dict_of_custom_modules`
-  loads the newest `.veny_custom_modules_<host>_<ts>.pkl` in the cwd and
-  never rebuilds it unless `--rc` or `--no-cache` is passed. The alias-era
-  veny ran as `python3 ~/veny.py`, so its `sys.path[0]` was `~` and its
-  pickles map every `.py` stem under the home directory. Measured: a 2025
-  pickle mapping `yaml` to a stray `~/oldstuff/yaml.py` made 0.2.4 report
-  `Uninstalled imports: []` and launch, and the run failed with
-  `ModuleNotFoundError: No module named 'yaml'`. Deleting the pickle made the
-  next `--justprint` list `yaml` as uninstalled. Old `.mypy_*` pickles (from
-  before the 2025-09-10 rename) do not match and are inert. The upgrade
-  guidance is to delete the old pickles before the first run. In code, the
-  cause is a cache with no invalidation at all; a pickle could record
-  veny's version or `sys.path` and be ignored when either differs. **No
-  owner assigned.**
 
 ## Open questions
 
