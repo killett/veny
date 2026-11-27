@@ -637,3 +637,140 @@ def test_a_function_called_on_a_local_package_has_its_imports_followed(
     scan = _scan_script(tmp_path, "import pkg\n\npkg.g()\n")
 
     assert scan.all_imports == {"requests"}
+
+
+def test_a_folder_without_init_that_holds_python_is_the_users_package(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """`from zzns import mod` is the user's own when zzns/ holds mod.py.
+
+    Behaviour under test: process_import's lookup beside the importing file,
+    for a folder with no __init__.py.
+
+    Concrete bug this catches: requiring __init__.py. Python 3 imports such a
+    folder as a namespace package, so the script runs under plain Python;
+    veny would send `zzns` to PyPI and either refuse to run or install an
+    unrelated package of that name, which then shadows the folder.
+
+    The ERROR assertion pins the second pass: it looks the folder up again,
+    finds no single file to analyze, and must not report that as a fault.
+    """
+    project = tmp_path / "proj"
+    (project / "zzns").mkdir(parents=True)
+    (project / "zzns" / "mod.py").write_text("X = 1\n")
+    script = project / "s.py"
+    script.write_text("from zzns import mod\n\nprint(mod.X)\n")
+
+    with caplog.at_level(logging.ERROR):
+        scan = _scan(script, {})
+
+    assert scan.all_imports == set()
+    assert scan.custom_modules == {"zzns": project / "zzns"}
+    assert scan.loaded_custom_modules == {"zzns"}
+    assert scan.subfolders == ["zzns"]
+    assert caplog.text == ""
+
+
+def test_a_folder_that_holds_no_python_is_not_the_users_package(
+    tmp_path: Path,
+) -> None:
+    """A data folder that shares a package's name must not stop the install.
+
+    Behaviour under test: the evidence process_import demands before it
+    treats a bare folder as the user's package.
+
+    Concrete bug this catches: accepting any directory, as Python's own
+    namespace-package rule does. A folder called `yaml/` full of .yml files
+    beside the script would make veny skip PyYAML, and the script would get
+    an empty namespace module with no `safe_load`.
+    """
+    project = tmp_path / "proj"
+    (project / "zzdata").mkdir(parents=True)
+    (project / "zzdata" / "notes.txt").write_text("not python\n")
+    script = project / "s.py"
+    script.write_text("import zzdata\n\nprint(zzdata)\n")
+
+    scan = _scan(script, {})
+
+    assert scan.all_imports == {"zzdata"}
+    assert scan.custom_modules == {}
+    assert scan.subfolders == []
+
+
+def test_python_source_deep_inside_a_bare_folder_still_counts(
+    tmp_path: Path,
+) -> None:
+    """`from zzns.sub.deep import mod` works when only the innermost folder holds a file.
+
+    Concrete bug this catches: looking for Python source only directly inside
+    the folder. Nested namespace folders are how a source tree without any
+    __init__.py is laid out, and the top one then holds only folders.
+    """
+    project = tmp_path / "proj"
+    (project / "zzns" / "sub" / "deep").mkdir(parents=True)
+    (project / "zzns" / "sub" / "deep" / "mod.py").write_text("X = 1\n")
+    script = project / "s.py"
+    script.write_text("from zzns.sub.deep import mod\n\nprint(mod.X)\n")
+
+    scan = _scan(script, {})
+
+    assert scan.all_imports == set()
+    assert scan.loaded_custom_modules == {"zzns"}
+
+
+def test_a_bare_folder_at_the_top_of_a_hint_folder_is_the_users_package(
+    tmp_path: Path,
+) -> None:
+    """The same rule applies in a folder the script, or PYTHONPATH, adds.
+
+    Behaviour under test: process_import's lookup at the top of each
+    sys_path_hints folder, which is where PYTHONPATH folders arrive.
+
+    Concrete bug this catches: adding the bare-folder rule beside the
+    importing file only. A namespace folder at the top of a PYTHONPATH folder
+    is importable by the script and would be sent to PyPI.
+    """
+    hinted = tmp_path / "hinted"
+    (hinted / "zzns").mkdir(parents=True)
+    (hinted / "zzns" / "mod.py").write_text("X = 1\n")
+    project = tmp_path / "proj"
+    project.mkdir()
+    script = project / "s.py"
+    script.write_text("from zzns import mod\n\nprint(mod.X)\n")
+    scan = ImportScan(sys_path_hints={hinted})
+
+    pipeline.find_imports_in_script(
+        _a_settings(cwd=project, rawlog=True),
+        scan,
+        script,
+        is_stdlib=stdlib_index.for_running_interpreter().__contains__,
+    )
+
+    assert scan.all_imports == set()
+    assert scan.custom_modules == {"zzns": hinted / "zzns"}
+
+
+def test_modules_inside_a_bare_folder_are_not_scanned_for_their_imports(
+    tmp_path: Path,
+) -> None:
+    """Recognising a bare folder does not read the files inside it.
+
+    Behaviour under test: a deliberate limit, recorded in the design's "Not
+    fixed here" list. A package with __init__.py has every module in it
+    scanned; a bare folder has none.
+
+    Concrete bug this catches: enqueueing every .py file in the folder. A
+    folder of loose scripts would have each script's imports installed, and
+    one name PyPI does not have, in a script the run never touches, would
+    make veny refuse to run at all.
+    """
+    project = tmp_path / "proj"
+    (project / "zzns").mkdir(parents=True)
+    (project / "zzns" / "mod.py").write_text("import numpy\n")
+    (project / "zzns" / "unrelated.py").write_text("import not_on_pypi_at_all\n")
+    script = project / "s.py"
+    script.write_text("from zzns import mod\n\nprint(mod)\n")
+
+    scan = _scan(script, {})
+
+    assert scan.all_imports == set()

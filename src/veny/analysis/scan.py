@@ -367,6 +367,11 @@ def find_imports_in_script(
                 # It's a known local module that we haven't processed yet
                 module_file_path = ek.ensure_path(scan.custom_modules[import_name])
                 module_file = _module_file(module_file_path)
+                if module_file is None and ek.safe_is_dir(module_file_path):
+                    # A folder without __init__.py: recognised as the user's,
+                    # but there is no single file to analyze, and its modules
+                    # are deliberately not scanned (see process_import).
+                    continue
                 if module_file is None:
                     logging.error(
                         f"Custom module path for {import_name} is neither a file nor a package: {module_file_path}"

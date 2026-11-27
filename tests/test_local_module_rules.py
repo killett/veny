@@ -349,7 +349,6 @@ CASES = [
         BARE_FOLDER_STARTED_ELSEWHERE,
         "command",
         id="bare-folder-started-elsewhere",
-        marks=_not_yet("Task 4"),
     ),
     pytest.param(TOP_OF_A_PYTHONPATH_FOLDER, "command", id="top-of-pythonpath"),
     pytest.param(TOP_OF_A_PYTHONPATH_FOLDER, "module", id="top-of-pythonpath-m"),

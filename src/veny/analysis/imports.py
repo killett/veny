@@ -60,6 +60,39 @@ class SysPathVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
 
+def _holds_python_source(folder: Path) -> bool:
+    """Report whether a Python source file sits anywhere inside a folder.
+
+    Args:
+        folder: The directory to look in.
+
+    Returns:
+        True as soon as one file with a Python extension is found, at any
+        depth. An unreadable folder counts as holding none.
+    """
+    for _root, _dirs, files in os.walk(folder, onerror=lambda error: None):
+        if any(name.casefold().endswith(ek.PYTHON_EXTENSIONS) for name in files):
+            return True
+    return False
+
+
+def _is_source_folder(folder: Path) -> bool:
+    """Report whether a folder with no __init__.py is still the user's package.
+
+    Python imports any directory as a namespace package, so being a directory
+    proves nothing: a data folder that happens to be called `yaml` would
+    otherwise stop PyYAML from being installed. Holding Python source is the
+    evidence that the folder is meant to be imported.
+
+    Args:
+        folder: The candidate, already resolved.
+
+    Returns:
+        True if it is a directory holding Python source.
+    """
+    return ek.safe_is_dir(folder) and _holds_python_source(folder)
+
+
 def process_import(
     scan: ImportScan,
     module_name: str,
@@ -121,6 +154,17 @@ def process_import(
             logging.debug("Added subfolder: %s", module_path_str)
         return True
 
+    # Check if the import is a folder without __init__.py that holds source.
+    if module_path_str not in scan.subfolders and _is_source_folder(potential_dir_path):
+        scan.custom_modules[module_name] = potential_dir_path
+        scan.loaded_custom_modules.add(module_name)
+        scan.subfolders.append(module_path_str)
+        if logging.getLogger().isEnabledFor(logging.DEBUG):
+            logging.debug(
+                "Resolved local folder without __init__.py to: %s", potential_dir_path
+            )
+        return True
+
     # Check if this module is in the custom_modules dictionary.
     if module_name in scan.custom_modules:
         module_file = scan.custom_modules[module_name]
@@ -153,6 +197,16 @@ def process_import(
             if logging.getLogger().isEnabledFor(logging.DEBUG):
                 logging.debug(
                     "Resolved via sys.path hint (package): %s → %s", module_name, pkg
+                )
+            return True
+
+        # Look for a folder without __init__.py that holds source
+        if _is_source_folder(pkg):
+            scan.custom_modules[module_name] = pkg
+            scan.loaded_custom_modules.add(module_name)
+            if logging.getLogger().isEnabledFor(logging.DEBUG):
+                logging.debug(
+                    "Resolved via sys.path hint (folder): %s → %s", module_name, pkg
                 )
             return True
 
