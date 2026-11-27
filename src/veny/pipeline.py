@@ -513,7 +513,8 @@ def report(
 
     Args:
         settings: The run's invariants; reads rawlog.
-        scan: What the scan found; reads samedir_files and subfolders.
+        scan: What the scan found; reads samedir_files, subfolders and
+            custom_modules.
         requirements: What classification decided; reads uninstalled and bad.
     """
     if not settings.rawlog:
@@ -532,6 +533,17 @@ def report(
             )
         if scan.subfolders:
             logging.info("Imported subfolders: %s", scan.subfolders)
+        if scan.custom_modules:
+            # The one place every name veny decided is the user's own appears
+            # with the file or folder that decided it. A wrong entry here is
+            # why a package was not installed.
+            logging.info(
+                "Your own modules (nothing is installed for these): %s",
+                {
+                    name: os.fspath(path)
+                    for name, path in sorted(scan.custom_modules.items())
+                },
+            )
 
 
 def _load_last_used(

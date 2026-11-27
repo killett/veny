@@ -76,6 +76,17 @@ def _analyze_module(
         aliases = collect_pathlib_aliases(tree)
         spv = SysPathVisitor(aliases)
         spv.visit(tree)
+        for lineno, source in spv.unreadable:
+            # Not gated on rawlog: like the collector's warnings about dynamic
+            # imports it cannot resolve, this says veny's picture of the
+            # script is incomplete, which is not commentary.
+            logging.warning(
+                "Cannot read the folder added to sys.path at %s:%d (%s). A "
+                "module in that folder will not be recognised as your own.",
+                module_path,
+                lineno,
+                source,
+            )
         base_dir = module_path.parent
         for p in spv.paths:
             if not p:

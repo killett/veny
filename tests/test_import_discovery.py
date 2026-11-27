@@ -13,6 +13,7 @@ from veny import alias_index, cli, pipeline, state, stdlib_index
 from veny import settings as settings_module
 from veny.analysis.scan_state import ImportScan
 
+from .test_state_values import a_requirements as _a_requirements
 from .test_state_values import a_settings as _a_settings
 
 
@@ -774,3 +775,77 @@ def test_modules_inside_a_bare_folder_are_not_scanned_for_their_imports(
     scan = _scan(script, {})
 
     assert scan.all_imports == set()
+
+
+def test_the_scan_warns_about_a_path_line_it_cannot_read(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A sys.path line veny cannot read is named, with its file and line.
+
+    Behaviour under test: what _analyze_module does with the visitor's
+    unreadable statements, in the script and in a helper module it imports.
+
+    Concrete bug this catches: recording them and never saying so. The user
+    then sees only "Could not find a package that provides the import", with
+    nothing to tie it to the line that hid the module. The helper's line pins
+    that the warning is raised for every file the first pass reads, not only
+    the script. rawlog=True pins that it is a warning, not commentary.
+    """
+    project = tmp_path / "proj"
+    project.mkdir()
+    helper = project / "setpath.py"
+    helper.write_text("import sys\n\nsys.path.extend(['/nowhere'])\n")
+    script = project / "s.py"
+    script.write_text(
+        "import os\n"
+        "import sys\n\n"
+        "import setpath\n\n"
+        "sys.path.insert(0, os.path.dirname(__file__))\n"
+        f"sys.path.append({str(tmp_path)!r})\n"
+    )
+
+    with caplog.at_level(logging.WARNING):
+        _scan(script, {})
+
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert warnings == [
+        f"Cannot read the folder added to sys.path at {script}:6 "
+        "(sys.path.insert(0, os.path.dirname(__file__))). A module in that "
+        "folder will not be recognised as your own.",
+        f"Cannot read the folder added to sys.path at {helper}:3 "
+        "(sys.path.extend(['/nowhere'])). A module in that folder will not be "
+        "recognised as your own.",
+    ]
+
+
+def test_report_names_every_module_treated_as_the_users_with_its_path(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The report lists each name veny decided is the user's own, and why.
+
+    Behaviour under test: the line pipeline.report writes from
+    scan.custom_modules.
+
+    Concrete bug this catches: leaving that decision invisible. When a stray
+    file makes veny skip an install, this line is the only place the file's
+    path appears at the normal log level, so it is what lets a user see that
+    `yaml` was taken to be /somewhere/yaml.py. rawlog=True must silence it,
+    like the rest of the report; an empty map must print nothing.
+    """
+    scan = ImportScan(
+        custom_modules={"zzns": tmp_path / "zzns", "helper": tmp_path / "helper.py"}
+    )
+    expected = (
+        "Your own modules (nothing is installed for these): "
+        f"{{'helper': '{tmp_path / 'helper.py'}', 'zzns': '{tmp_path / 'zzns'}'}}"
+    )
+
+    with caplog.at_level(logging.INFO):
+        pipeline.report(_a_settings(rawlog=False), scan, _a_requirements())
+    assert expected in caplog.text
+
+    caplog.clear()
+    with caplog.at_level(logging.INFO):
+        pipeline.report(_a_settings(rawlog=True), scan, _a_requirements())
+        pipeline.report(_a_settings(rawlog=False), ImportScan(), _a_requirements())
+    assert "Your own modules" not in caplog.text

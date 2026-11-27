@@ -18,45 +18,75 @@ from .literals import safe_eval
 from .scan_state import ImportScan
 
 
+def _is_sys_path(node: ast.AST) -> bool:
+    """Report whether an expression is spelled `sys.path`.
+
+    Args:
+        node: The expression to test.
+
+    Returns:
+        True for the attribute `path` of the name `sys`.
+    """
+    return (
+        isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "sys"
+        and node.attr == "path"
+    )
+
+
 class SysPathVisitor(ast.NodeVisitor):
-    """Visitor class to extract sys.path modifications."""
+    """Visitor class to extract sys.path modifications.
+
+    Attributes:
+        paths:      The folders a module adds to sys.path, where the statement
+                    could be read.
+        unreadable: The line number and source text of each statement that
+                    adds to sys.path in a way this visitor cannot turn into a
+                    folder. The scan reports these, because a module in such
+                    a folder will not be recognised as the user's own.
+    """
 
     def __init__(self, pathlib_aliases: set[str] | None = None) -> None:
         """Initialize the sys.path visitor."""
         self.paths = set()
+        self.unreadable: list[tuple[int, str]] = []
         self._aliases = pathlib_aliases or set()
 
     def visit_Assign(self, node: ast.Assign) -> None:
         """Visit an assignment statement and check if it's modifying sys.path."""
-        if (
-            node.targets
-            and isinstance(node.targets[0], ast.Attribute)
-            and isinstance(node.targets[0].value, ast.Name)
-            and node.targets[0].value.id == "sys"
-            and node.targets[0].attr == "path"
-        ):
+        if node.targets and _is_sys_path(node.targets[0]):
             paths = safe_eval(ast.unparse(node.value), pathlib_aliases=self._aliases)
             if isinstance(paths, list):
                 for path in paths:
                     self.paths.add(path)
+            else:
+                self.unreadable.append((node.lineno, ast.unparse(node)))
+        self.generic_visit(node)
+
+    def visit_AugAssign(self, node: ast.AugAssign) -> None:
+        """Record `sys.path += ...`, which this visitor does not interpret."""
+        if _is_sys_path(node.target):
+            self.unreadable.append((node.lineno, ast.unparse(node)))
         self.generic_visit(node)
 
     def visit_Call(self, node: ast.Call) -> None:
         """Visit a function call and check if it's modifying sys.path."""
-        if (
-            isinstance(node.func, ast.Attribute)
-            and isinstance(node.func.value, ast.Attribute)
-            and isinstance(node.func.value.value, ast.Name)
-            and node.func.value.value.id == "sys"
-            and node.func.value.attr == "path"
-            and node.func.attr in {"append", "insert"}
-        ):
-            if node.args and (
-                path := safe_eval(
-                    ast.unparse(node.args[-1]), pathlib_aliases=self._aliases
+        if isinstance(node.func, ast.Attribute) and _is_sys_path(node.func.value):
+            if node.func.attr in {"append", "insert"}:
+                # None is safe_eval's "could not evaluate". An empty string
+                # evaluated fine and is skipped, as it always has been.
+                path = (
+                    safe_eval(ast.unparse(node.args[-1]), pathlib_aliases=self._aliases)
+                    if node.args
+                    else None
                 )
-            ):
-                self.paths.add(path)
+                if path is None:
+                    self.unreadable.append((node.lineno, ast.unparse(node)))
+                elif path:
+                    self.paths.add(path)
+            elif node.func.attr == "extend":
+                self.unreadable.append((node.lineno, ast.unparse(node)))
         self.generic_visit(node)
 
 

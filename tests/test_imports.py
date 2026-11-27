@@ -17,3 +17,78 @@ def test_sys_path_built_with_the_slash_operator_is_discovered() -> None:
     visitor.visit(tree)
 
     assert visitor.paths == {"/opt/libs/extra"}
+
+
+def _visit(source: str) -> SysPathVisitor:
+    """Run the sys.path visitor over a module's source.
+
+    Args:
+        source: The module's text.
+
+    Returns:
+        The visitor, after it has walked the whole module.
+    """
+    tree = ast.parse(source)
+    visitor = SysPathVisitor(collect_pathlib_aliases(tree))
+    visitor.visit(tree)
+    return visitor
+
+
+def test_a_path_line_that_cannot_be_read_is_recorded_with_its_line_and_text() -> None:
+    """An `append` whose argument cannot be evaluated is reported, not dropped.
+
+    Concrete bug this catches: the silent drop this visitor had before. A
+    module in a folder added through `__file__` was then sent to PyPI with no
+    word about why, and the user had nothing to connect the refusal to the
+    line that caused it.
+    """
+    visitor = _visit(
+        "import os\n"
+        "import sys\n"
+        'sys.path.append("/opt/readable")\n'
+        "sys.path.insert(0, os.path.dirname(__file__))\n"
+    )
+
+    assert visitor.paths == {"/opt/readable"}
+    assert visitor.unreadable == [(4, "sys.path.insert(0, os.path.dirname(__file__))")]
+
+
+def test_extend_plus_equals_and_an_unreadable_assignment_are_recorded() -> None:
+    """Every spelling that adds to sys.path without being interpreted is reported.
+
+    Concrete bug this catches: reporting only `append` and `insert`. `extend`
+    and `+=` are not interpreted at all, so their folders are invisible to
+    veny in exactly the same way and deserve the same warning.
+    """
+    visitor = _visit(
+        "import sys\n"
+        'sys.path.extend(["/opt/a"])\n'
+        'sys.path += ["/opt/b"]\n'
+        "sys.path = compute()\n"
+    )
+
+    assert visitor.paths == set()
+    assert visitor.unreadable == [
+        (2, "sys.path.extend(['/opt/a'])"),
+        (3, "sys.path += ['/opt/b']"),
+        (4, "sys.path = compute()"),
+    ]
+
+
+def test_statements_that_add_no_unknown_folder_are_not_recorded() -> None:
+    """A readable list, an empty string and a removal are none of them unreadable.
+
+    Concrete bug this catches: treating "not added to paths" as "could not
+    be read". `sys.path.insert(0, "")` evaluates fine and has always been
+    skipped; `sys.path.remove(...)` adds nothing. A warning on either would
+    be noise, and noise is what teaches a user to ignore the real one.
+    """
+    visitor = _visit(
+        "import sys\n"
+        'sys.path = ["/opt/a", "/opt/b"]\n'
+        'sys.path.insert(0, "")\n'
+        'sys.path.remove("/opt/a")\n'
+    )
+
+    assert visitor.paths == {"/opt/a", "/opt/b"}
+    assert visitor.unreadable == []
