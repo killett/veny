@@ -44,8 +44,13 @@ gotchas ledger.
   | **4b** `docs/superpowers/plans/2026-08-21-last-used-persistence.md` (executed, complete on branch `last-used-persistence`) | The `LastUsed` persistence change (design amendment 9), which breaks the `ek.Options` coupling and deletes `run_options.py`, the `cli.Options` re-export, `pathlibcutoff` and its two readers, and the test references in both spellings. Also deletes `json_types.py` and the pickle `PATHLIB_CUTOFF`, and stops `find_match_dir_in_cache` mutating the `argparse.Namespace` (user rulings, 2026-08-21). |
   | **4c** `docs/superpowers/plans/2026-08-23-behaviour-changes-4c.md` (executed, complete on branch `behaviour-changes-4c`) | The remaining behaviour changes: the in-virtualenv guard (USER RULING 2026-08-20), `--feeling-lucky`'s missing signal normalization, latent defects 1 and 3, and the residual dead arguments. |
 
-**Next action:** **fix one regression on `local-module-rules` before it is
-merged; the owner chooses how.** All six tasks of
+**Next action:** **design, then build, the relative-import fix on branch
+`local-module-rules`** (owner's ruling, 2026-11-26: "do 2", the full fix).
+Start with the brainstorming skill and a short design doc of its own; the
+facts to start from are in
+`docs/superpowers/specs/2026-11-26-local-module-rules-design.md`, under "The
+follow-up the owner chose". The branch must not be merged before this lands.
+All six tasks of
 `docs/superpowers/plans/2026-11-26-local-module-rules.md` and one fix wave
 are on that branch, unmerged and unreleased. The fix wave's own review found
 that a relative import of a sub-folder without `__init__.py` is now sent to
@@ -136,10 +141,14 @@ commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
   `from .zzsub import helpers` with no `pkg/zzsub/__init__.py` is sent to
   PyPI. Plain Python runs it and the branch handled it until `912d060`.
   Found by the fix wave's re-review, which reproduced it. Not fixed, because
-  the process allows one fix wave. Two ways to fix it: a narrow one (let the
-  lookup beside the importing file accept a bare folder or compiled module
-  only for a name that file imports relatively), or the full separation of
-  relative from absolute imports, which also closes row 8.
+  the process allows one fix wave. **The owner ruled on 2026-11-26 that it is
+  fixed the full way**, by separating relative from absolute imports in the
+  scanner, which also closes row 8. That is new work: its own design doc and
+  plan, on this branch. The design doc's "The follow-up the owner chose"
+  holds the starting facts and the tests to write first.
+- Scratch from the finished plan's run (ledger, briefs, reviews) is in the
+  gitignored `.superpowers/sdd/2026-11-26-local-module-rules/`. It belongs to
+  that plan; a new plan gets its own folder.
 - Release: not done, and not before that regression is fixed. `README.md`
   already says "from 0.2.5"; the bump, tag and release follow `RELEASING.md`
   when the owner asks.
@@ -4345,9 +4354,6 @@ wiring rationale and for two Minors deliberately left unfixed.
 
 ## Open questions
 
-- **How should the open regression on `local-module-rules` be fixed?**
-  (2026-11-26; blocks merging that branch.) Narrow: accept a bare folder or a
-  compiled module beside the importing file only for a name that file
-  imports relatively. Full: separate relative from absolute imports in the
-  scanner, which also closes row 8, the item the owner chose to leave. See
-  the entry under Current work.
+- None currently blocking. (The question of how to fix the open regression
+  on `local-module-rules` was answered by the owner on 2026-11-26 and is now
+  the Next action under Current work.)

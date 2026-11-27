@@ -293,6 +293,54 @@ rest are limits.
 16. **A flat checkout.** `X/X.py` or `X/X/` beside a script that does
     `from X import X` still hides the install of `X`.
 
+### The follow-up the owner chose (2026-11-26)
+
+The owner ruled that item 10 is fixed the full way: the scanner learns to
+tell a relative import from an absolute one. That also closes item 1 (row
+8), which the owner had earlier left for a follow-up. It is new work with
+its own short design and plan, on this same branch, before any merge. What
+this document's work already established, so the next design need not
+re-derive it:
+
+- **Where the level is lost.** `ImportFunctionCollector.visit_ImportFrom`
+  in `src/veny/analysis/imports.py` never reads `node.level`.
+  `from .x import y` is recorded as the top-level name `x`, exactly like
+  `from x import y`. `from . import x` has no module name and is skipped
+  entirely.
+- **What resolves relative imports today.** `process_import` looks for
+  `name.py` and `name/__init__.py` beside the importing file before it looks
+  anywhere else. That lookup is the only reason a relative import of a
+  sibling module or package is recognised, and it is also row 8: inside a
+  package it makes an absolute import of a sibling file the user's own,
+  which Python cannot import.
+- **What `912d060` changed.** A compiled module and a folder without
+  `__init__.py` are looked for only at the top of the path folders
+  (`ImportScan.sys_path_hints`: the script's folder, `PYTHONPATH`, folders
+  the script adds). A relative import of either, from inside a package, is
+  therefore sent to PyPI. That is item 10 for the folder, and the same fault
+  for `from .core import f` with a compiled `pkg/core.<tag>.so`, which was
+  wrong before this branch too.
+- **The rule to aim for.** A relative import resolves against the importing
+  file's own package folder, climbing one folder per extra dot, and can name
+  a module, a package, a folder without `__init__.py` or a compiled module
+  there. It never names a distribution, so an unresolved one must never
+  reach PyPI. An absolute import resolves only against the path folders. For
+  the script itself, and for a module sitting directly in a path folder, the
+  two coincide, so nothing changes there.
+- **Also wrong, same area.** An import inside a function is resolved through
+  the call graph against the script's folder, not the folder of the file
+  that contains it (`find_imports_in_script`'s second pass calls
+  `process_import(scan, name, first_path)`).
+- **Tests to write first**, as rows in `tests/test_local_module_rules.py`:
+  item 10's layout (`pkg/mod.py` does `from .zzsub import helpers`,
+  `pkg/zzsub/helpers.py`, no `pkg/zzsub/__init__.py`; Python runs it, veny
+  must install nothing for `zzsub`); row 8 with its `xfail` removed; a
+  relative import of a compiled sibling; `from . import x`; and a two-dot
+  import (`from ..x import y`).
+- **State to start from.** The suite ends `558 passed, 1 xfailed` (the one
+  is row 8), ruff is clean, mypy is at 22. Items 11 to 16 stay as limits
+  unless the new design takes one on.
+
 ## Consequences for upgrading
 
 - Old pickles become inert on every machine, so the upgrade needs no pickle
@@ -324,3 +372,9 @@ The draft left four decisions to the owner, who ruled on 2026-11-26:
 2. **`--rc` is removed outright**, not kept as a flag that does nothing.
 3. **Leftover pickles are ignored silently.** No log line mentions them.
 4. **Row 8 is left for a follow-up.** It stays in "Not fixed here".
+
+A fifth ruling came after the whole-branch review, the same day:
+
+5. **Item 10 is fixed the full way**, by telling relative imports from
+   absolute ones, which takes row 8 with it. See "The follow-up the owner
+   chose" under "Not fixed here".
