@@ -9,8 +9,9 @@ veny left behind.
 
 **Architecture:** The pickle cache and the recursive walk of veny's own
 `sys.path` are deleted. `PYTHONPATH` folders are handed to the scanner as
-extra "hint" folders, which it already searches top-level only. The two
-helper interpreters veny starts with `python -c` get `PYTHONSAFEPATH=1`, so
+extra "hint" folders, which it already searches top-level only. The helper
+interpreters veny starts with `python -c` (four, not the two this plan first
+counted) get `PYTHONSAFEPATH=1`, so
 the launch directory is no longer on their path, and the scanner learns to
 recognise a folder without `__init__.py` so that such folders keep working.
 Two log messages make the decisions visible. A differential test file runs
@@ -58,9 +59,11 @@ and the "Not fixed here" list this plan must not drift into fixing.
 - **Baseline** on this branch: `501 passed`, mypy 23, ruff and format clean.
   Expected after each task: Task 1 `509 passed, 9 xfailed`; Task 2
   `517 passed, 9 xfailed`; Task 3 `516 passed, 6 xfailed`; Task 4
-  `522 passed, 5 xfailed`; Task 5 `529 passed, 1 xfailed`; Task 6
-  `534 passed, 1 xfailed`. The one that remains is row 8, which the spec
-  leaves unfixed.
+  `522 passed, 5 xfailed`; Task 5 `531 passed, 1 xfailed`; Task 6
+  `536 passed, 1 xfailed`. The one that remains is row 8, which the spec
+  leaves unfixed. (Tasks 5 and 6 amended during execution: Task 5 first said
+  529 and Task 6 534. Task 5 gained two tests when its fix was widened from
+  two helper interpreters to four; see "Execution amendments" at the end.)
 - **The differential tests are real runs.** Each case starts a real
   interpreter and a real veny, which builds a throwaway venv with uv. They
   need `python3` and uv from the pixi environment, so run them through
@@ -111,8 +114,9 @@ and the "Not fixed here" list this plan must not drift into fixing.
 | `src/veny/analysis/scan_state.py` | Task 3 | Docstring only. |
 | `src/veny/analysis/imports.py` | Task 4, Task 6 | `process_import` recognises a folder without `__init__.py`; `SysPathVisitor` records statements it cannot read. |
 | `src/veny/analysis/scan.py` | Task 4, Task 6 | No error for a bare folder; a warning per unreadable `sys.path` statement. |
-| `src/veny/alias_index.py` | Task 5 | `helper_environ`, used by its own interpreter probe. |
-| `src/veny/verify.py` | Task 5 | The import check runs with `helper_environ`. |
+| `src/veny/helper_env.py` | create (Task 5, fix round) | `helper_environ`, the environment for every helper interpreter. |
+| `src/veny/alias_index.py`, `src/veny/stdlib_index.py` | Task 5 | Their interpreter probes run with `helper_environ`. |
+| `src/veny/verify.py`, `src/veny/cache_search.py` | Task 5 | The import check and the installed-versions probe run with `helper_environ`. |
 | Existing tests, `README.md`, `PROGRESS.md` | as each task lists | |
 
 ---
@@ -2202,6 +2206,12 @@ EOF
 
 ### Task 5: Helper interpreters stop seeing the launch directory
 
+> **As executed (2026-11-26):** the steps below name two helper sites and put
+> `helper_environ` in `alias_index.py`. Review found two more sites, so a fix
+> round moved the function to `src/veny/helper_env.py` and applied it at all
+> four. The suite ended at `531 passed, 1 xfailed`. See "Execution
+> amendments" at the end of this plan.
+
 **Goal:** The import check and the interpreter probe run with
 `PYTHONSAFEPATH=1`, so a file or folder in the directory veny is started from
 can no longer answer "is it installed?" or be executed, and rows 4 to 7 of
@@ -2511,12 +2521,12 @@ treated as the user's own with the file or folder that decided it.
   'SysPathVisitor' object has no attribute 'unreadable'`; the scan test fails
   with `assert [] == [...]`; the report test fails on its first assertion.
 - [ ] After the change all pass, and the full suite ends with
-  `534 passed, 1 xfailed`.
+  `536 passed, 1 xfailed`.
 - [ ] `test_statements_that_add_no_unknown_folder_are_not_recorded` fails when
   `if path is None:` is mutated to `if not path:`.
 - [ ] The warning is emitted under `--rawlog` too; the report line is not.
 
-**Verify:** `pixi run python -m pytest -q` → `534 passed, 1 xfailed`
+**Verify:** `pixi run python -m pytest -q` → `536 passed, 1 xfailed`
 
 **Steps:**
 
@@ -2895,7 +2905,7 @@ src/veny/analysis/imports.py` that only Step 3's changes remain, and re-run:
 
 - [ ] **Step 8: Run the gate**
 
-Expected: `534 passed, 1 xfailed`; ruff and format clean; mypy 23.
+Expected: `536 passed, 1 xfailed`; ruff and format clean; mypy 23.
 
 - [ ] **Step 9: Close out PROGRESS.md and commit**
 
@@ -2934,7 +2944,7 @@ and replace the bullet that begins `- Plan:` with:
 
 ```
 - Plan: `docs/superpowers/plans/2026-11-26-local-module-rules.md`, all six
-  tasks complete. The suite is 501 → 534 passed, with one strict expected
+  tasks complete. The suite is 501 → 536 passed, with one strict expected
   failure left: differential row 8, the stray file inside a package, which
   the design leaves for a follow-up. mypy stays at its 23-error ceiling.
 - Release: not done. `README.md` already says "from 0.2.5"; the bump, tag and
@@ -2956,3 +2966,31 @@ decision is visible in the log that precedes the failure it causes.
 Co-Authored-By: Claude <noreply@anthropic.com>
 EOF
 ```
+
+---
+
+## Execution amendments
+
+Corrections made while the plan was being executed, 2026-11-26. Each was a
+defect in this plan or in the spec, found by an implementer or a reviewer.
+The task text above carries a note at each place.
+
+1. **Task 2, Step 5.** The empty-`PYTHONPATH` mutation fails three tests, not
+   two. `test_venys_own_sys_path_is_not_consulted` also passes no
+   `PYTHONPATH`. The count had been reasoned and never run.
+2. **Task 3, the `pickle` check.** The acceptance check searched `src/veny`
+   for the bare word `pickle`, which the `pythonpath_roots` docstring this
+   plan mandates contains. It now searches for `import pickle|pickle[.]`.
+3. **Task 3, a missed docstring.** The docstring of
+   `test_the_scan_list_packages_is_handed_is_the_one_it_fills` still named
+   `dict_of_custom_modules`. Its rewording was added to Task 3's edits.
+4. **Task 5, four helper interpreters.** The spec and this plan counted two
+   `python -c` sites. There are four: the import check (`verify.py`), the
+   distribution probe (`alias_index.py`), the standard-library probe
+   (`stdlib_index.for_interpreter`) and the installed-versions probe
+   (`cache_search.installed_state_in_venv`). Task 5's review reproduced a
+   stray `json.py` in the launch directory being executed by the last two. A
+   fix round (`11dc5ce`) moved `helper_environ` to a new bottom-layer module,
+   `src/veny/helper_env.py`, because `stdlib_index` may not import its layer
+   peer `alias_index`, and applied it at all four sites with one live test
+   each. The suite counts for Tasks 5 and 6 rose by two.

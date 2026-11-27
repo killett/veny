@@ -6,7 +6,7 @@ document, and the owner ruled it in; see "Rulings" at the end.
 **Scope:** how veny decides that an imported name needs no package installed,
 because it is the user's own code or is already available. Removes the
 custom-module pickle cache and the directory-tree search, keeps the launch
-directory out of veny's two helper subprocesses, adds two log messages, and
+directory out of veny's helper subprocesses, adds two log messages, and
 tests the result against the interpreter itself. No change to how packages
 are resolved, installed, cached or run.
 
@@ -57,11 +57,17 @@ directory plus `PYTHONPATH` for `python -m veny`, which is what `pixi run
 veny` uses.
 
 **Cause B, rows 4 to 7: the helper subprocesses see the launch directory.**
-`verify.run_import_check_in_venv` and `alias_index.probe_interpreter` each run
-`python -c ...`. For `-c`, Python puts the current directory first on
-`sys.path`. The import check calls `import_module`, so any module in the
-launch directory satisfies it and is executed, and any folder there satisfies
-it as a namespace package.
+Four helpers each run `python -c ...`: `verify.run_import_check_in_venv`,
+`alias_index.probe_interpreter`, `stdlib_index.for_interpreter` and
+`cache_search.installed_state_in_venv`. For `-c`, Python puts the current
+directory first on `sys.path`. The import check calls `import_module`, so any
+module in the launch directory satisfies it and is executed, and any folder
+there satisfies it as a namespace package. The other three import `json`, so
+a file of that name in the launch directory is executed and the probe fails.
+
+(Amended during execution, 2026-11-26: this document first named only the
+first two helpers. The other two were found in review, where a stray
+`json.py` was reproduced running under both.)
 
 Row 8 has a third cause and is not fixed here; see "Not fixed here".
 
@@ -131,8 +137,9 @@ the launcher. Python cannot import any of them without a `sys.path` line.
 
 ### Part 2: the helper subprocesses stop seeing the launch directory
 
-- Both `python -c` call sites run with `PYTHONSAFEPATH=1` added to the
-  child's environment. Python 3.11 and later then do not put the current
+- All four `python -c` call sites run with `PYTHONSAFEPATH=1` added to the
+  child's environment, built by one function in a new bottom-layer module,
+  `helper_env.py`. Python 3.11 and later then do not put the current
   directory on `sys.path`; `PYTHONPATH` is still honoured, as it is in the
   real run. An environment variable is used instead of the `-P` flag because
   an interpreter older than 3.11 ignores the variable but rejects the flag,
@@ -230,6 +237,9 @@ Each of these is recorded so that it is a known limit and not a surprise.
    not scanned.
 8. **The interpreter mismatch** in the "all packages already installed"
    branch stays in PROGRESS.md's Deferred items.
+9. **Interpreters older than 3.11** ignore `PYTHONSAFEPATH`, so a helper
+   started on one still sees the launch directory. veny builds on 3.12 or
+   later; only the activated-virtualenv branch can meet an older one.
 
 ## Consequences for upgrading
 
