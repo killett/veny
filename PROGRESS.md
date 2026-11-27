@@ -44,10 +44,10 @@ gotchas ledger.
   | **4b** `docs/superpowers/plans/2026-08-21-last-used-persistence.md` (executed, complete on branch `last-used-persistence`) | The `LastUsed` persistence change (design amendment 9), which breaks the `ek.Options` coupling and deletes `run_options.py`, the `cli.Options` re-export, `pathlibcutoff` and its two readers, and the test references in both spellings. Also deletes `json_types.py` and the pickle `PATHLIB_CUTOFF`, and stops `find_match_dir_in_cache` mutating the `argparse.Namespace` (user rulings, 2026-08-21). |
   | **4c** `docs/superpowers/plans/2026-08-23-behaviour-changes-4c.md` (executed, complete on branch `behaviour-changes-4c`) | The remaining behaviour changes: the in-virtualenv guard (USER RULING 2026-08-20), `--feeling-lucky`'s missing signal normalization, latent defects 1 and 3, and the residual dead arguments. |
 
-**Next action:** **write the implementation plan for
-`docs/superpowers/specs/2026-11-26-local-module-rules-design.md`** (approved
+**Next action:** **Task 1 of
+`docs/superpowers/plans/2026-11-26-local-module-rules.md`** (design approved
 2026-11-26; branch `local-module-rules`; see "Local modules by Python's
-rules" below). No code until the plan exists. The
+rules" below). The
 2026-10-21/22 hygiene pass (below) is merged to `main` at `a02d578`; local
 `main` is 62 commits ahead of `origin/main` (2026-10-22) and has not been
 pushed. veny 0.2.3,
@@ -115,14 +115,16 @@ record, kept for its decisions and gotchas.
 Future releases need only: bump `__version__` in `src/veny/__init__.py`,
 commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
 
-### Local modules by Python's rules (2026-11-26): design approved, plan not yet written
+### Local modules by Python's rules (2026-11-26): planned, not yet implemented
 
 - Design doc: `docs/superpowers/specs/2026-11-26-local-module-rules-design.md`
   (approved 2026-11-26). It carries the measurements, the decision, what is
   deliberately not fixed, and the owner's four rulings.
 - Branch: `local-module-rules`, off `main` at `13fb979`. It holds the design
-  doc and this entry only.
-- Plan: none yet. It is the next action.
+  doc, the plan and this entry.
+- Plan: `docs/superpowers/plans/2026-11-26-local-module-rules.md`, six tasks.
+  Task state lives in its `.tasks.json`, not here. Every code block in the
+  plan was run in a throwaway worktree before it was written down.
 - Origin: the deferred item "custom-module pickles left by the single-file
   veny steer the packaged one" (2026-11-25) became active work and moved into
   the design doc. An earlier attempt that only deleted the cache was discarded

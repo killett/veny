@@ -156,8 +156,13 @@ leave no marker file.
 
 ### Part 3: veny says what it decided
 
-- The INFO line for a custom module shows the file or folder that made veny
-  treat the name as the user's. Today the path is logged only at DEBUG.
+- The end-of-run report gains one INFO line that lists every name veny
+  treated as the user's own, each with the file or folder that decided it.
+  Today most such names are never named at INFO. Classification's "YES -
+  custom module" line is printed only for a name that was handed to
+  classification and resolved later, and the path is logged only at DEBUG
+  (measured while planning, 2026-11-26: of five local modules in one script,
+  one got that line).
 - veny logs a WARNING for each `sys.path` statement it cannot turn into a
   folder: an `append` or `insert` whose argument it cannot evaluate, an
   assignment it cannot evaluate, and `extend` and `+=`, which it does not
@@ -177,14 +182,17 @@ compares two answers.
   `importlib.util.find_spec(name)`. The name is the user's when the spec is
   found inside the layout, with one stated policy on top: a namespace hit
   counts only when the folder holds a `.py` file.
-- **veny's answer.** The real scan and the real classification, with the real
-  import check run against the test interpreter and the alias index stubbed
-  so nothing reaches the network.
+- **veny's answer.** A real veny run in a subprocess, started as the `veny`
+  command or as `python -m veny`, with `--justprint --offline` so that
+  nothing is installed and nothing reaches the network. Nothing is stubbed.
+  (Amended while planning: an in-process run cannot reproduce how the launch
+  mode shapes veny's own `sys.path`, which is what rows 2 and 3 turn on.)
 
 The layouts are rows 1 to 7 as negatives, plus these positives: a module, a
-package and a folder without `__init__.py` beside the script; a top-level
-module in a `PYTHONPATH` folder; a quoted path in the script; a quoted path in
-a helper module. Row 8 is included as an expected failure that names the gap.
+package and a folder without `__init__.py` beside the script; that same
+folder with veny started from another directory; a top-level module in a
+`PYTHONPATH` folder; a quoted path in the script; a quoted path in a helper
+module. Row 8 is included as an expected failure that names the gap.
 
 Each change also gets unit tests written first and seen to fail, following the
 `test-design` skill. Tests that pin the cache (`test_a_pickle_of_string_paths_
