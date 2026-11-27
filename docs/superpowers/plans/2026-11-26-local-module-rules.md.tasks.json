@@ -4,7 +4,7 @@
     {
       "id": 1,
       "subject": "Task 1: Differential tests against the interpreter",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** A test file that builds fifteen layouts, asks a real interpreter\nand a real veny run about one name in each, and requires the two answers to\nagree, with every case today's veny gets wrong marked as a strict expected\nfailure that names the task which fixes it.\n\n**Files:**\n- Create: `tests/test_local_module_rules.py`\n- Modify: `PROGRESS.md` — **Next action**, `Task 1 of` → `Task 2 of`\n\n**Acceptance Criteria:**\n- [ ] `pixi run python -m pytest tests/test_local_module_rules.py -q -rxX`\n  ends with `8 passed, 9 xfailed`.\n- [ ] With `--runxfail` the same file ends with `9 failed, 8 passed`, and each\n  failure is the one Step 3's table lists.\n- [ ] The full suite ends with `509 passed, 9 xfailed`.\n- [ ] No file under `src/` is changed.\n\n**Verify:** `pixi run python -m pytest tests/test_local_module_rules.py -q -rxX` → `8 passed, 9 xfailed`\n\n```json:metadata\n{\"files\": [\"tests/test_local_module_rules.py\", \"PROGRESS.md\"], \"verifyCommand\": \"pixi run python -m pytest tests/test_local_module_rules.py -q -rxX\", \"acceptanceCriteria\": [\"`pixi run python -m pytest tests/test_local_module_rules.py -q -rxX` ends with `8 passed, 9 xfailed`.\", \"With `--runxfail` the same file ends with `9 failed, 8 passed`, and each failure is the one Step 3's table lists.\", \"The full suite ends with `509 passed, 9 xfailed`.\", \"No file under `src/` is changed.\"], \"modelTier\": \"standard\"}\n```"
     },
     {
