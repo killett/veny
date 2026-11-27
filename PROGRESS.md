@@ -44,10 +44,14 @@ gotchas ledger.
   | **4b** `docs/superpowers/plans/2026-08-21-last-used-persistence.md` (executed, complete on branch `last-used-persistence`) | The `LastUsed` persistence change (design amendment 9), which breaks the `ek.Options` coupling and deletes `run_options.py`, the `cli.Options` re-export, `pathlibcutoff` and its two readers, and the test references in both spellings. Also deletes `json_types.py` and the pickle `PATHLIB_CUTOFF`, and stops `find_match_dir_in_cache` mutating the `argparse.Namespace` (user rulings, 2026-08-21). |
   | **4c** `docs/superpowers/plans/2026-08-23-behaviour-changes-4c.md` (executed, complete on branch `behaviour-changes-4c`) | The remaining behaviour changes: the in-virtualenv guard (USER RULING 2026-08-20), `--feeling-lucky`'s missing signal normalization, latent defects 1 and 3, and the residual dead arguments. |
 
-**Next action:** **design, then build, the relative-import fix on branch
-`local-module-rules`** (owner's ruling, 2026-11-26: "do 2", the full fix).
-Start with the brainstorming skill and a short design doc of its own; the
-facts to start from are in
+**Next action:** **the owner reviews the draft design for the relative-import
+fix**, `docs/superpowers/specs/2026-11-26-relative-imports-design.md`
+(drafted 2026-11-26, not approved), and rules on the one decision at its
+end: whether following a dotted absolute import into a sub-package is fixed
+on this branch or recorded. Then mark the design approved, write its plan
+with the writing-plans skill, and execute it on branch `local-module-rules`
+(owner's ruling, 2026-11-26: "do 2", the full fix). The draft carries its
+own measurements and a prototype result; the facts it started from are in
 `docs/superpowers/specs/2026-11-26-local-module-rules-design.md`, under "The
 follow-up the owner chose". The branch must not be merged before this lands.
 All six tasks of
@@ -146,6 +150,11 @@ commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
   scanner, which also closes row 8. That is new work: its own design doc and
   plan, on this branch. The design doc's "The follow-up the owner chose"
   holds the starting facts and the tests to write first.
+- **Draft design for that fix:**
+  `docs/superpowers/specs/2026-11-26-relative-imports-design.md` (2026-11-26,
+  awaiting the owner's review). Measured for it: `main` gives the same wrong
+  answer as the branch on the regression's layout, so it is a regression
+  against the branch's own commit `7bd9e10`, not against 0.2.4.
 - Scratch from the finished plan's run (ledger, briefs, reviews) is in the
   gitignored `.superpowers/sdd/2026-11-26-local-module-rules/`. It belongs to
   that plan; a new plan gets its own folder.
