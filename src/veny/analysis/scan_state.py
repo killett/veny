@@ -17,7 +17,9 @@ class ImportScan:
         loaded_custom_modules: Names resolved to a local module.
         samedir_files:         Local files found beside the script.
         subfolders:            Package subfolders found under the script.
-        sys_path_hints:        Directories the script adds to sys.path.
+        sys_path_hints:        Folders whose top level Python searches for the
+                               script: PYTHONPATH's, and those the script adds
+                               to sys.path.
         seen_stdlib_imports:   Standard-library names skipped during the scan.
     """
 

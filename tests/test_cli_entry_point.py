@@ -4,7 +4,6 @@ import argparse
 import datetime as dt
 import logging
 import os
-import pickle
 import subprocess
 import sys
 from collections.abc import Callable
@@ -34,10 +33,9 @@ from .test_state_values import a_settings as _a_settings
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Captured before any test can monkeypatch it, so a test that needs the real
-# custom-module discovery (rather than the stub _drive_main installs) can put
-# it back. Phase 3d left the Settings handed to this function unpinned
-# precisely because nothing ever ran the real one.
-_REAL_DICT_OF_CUSTOM_MODULES = custom_modules.dict_of_custom_modules
+# PYTHONPATH lookup (rather than the stub _drive_main installs) can put it
+# back.
+_REAL_PYTHONPATH_ROOTS = custom_modules.pythonpath_roots
 
 # The venv a run driven by _drive_main builds for its one import, "thing":
 # the provisional name setup_virtualenv builds under, and the name it keeps
@@ -120,13 +118,15 @@ def test_state_directory_ignores_argv0(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize(
     "argv_tail",
-    [["--alias", "veny"], ["--manual"]],
-    ids=["alias", "manual"],
+    [["--alias", "veny"], ["--manual"], ["--rc"]],
+    ids=["alias", "manual", "rc"],
 )
-def test_retired_alias_flags_are_rejected(argv_tail, monkeypatch):
+def test_retired_flags_are_rejected(argv_tail, monkeypatch):
     # Catches: a half-applied deletion that leaves the flags registered on the
     # parser while the functions behind them are gone -- an AttributeError at
     # the moment the flag is typed, rather than a clean argparse rejection.
+    # --rc refreshed the custom-module cache, which no longer exists; accepting
+    # it silently would tell a user their stale-cache problem had been handled.
     monkeypatch.setattr(sys, "argv", ["veny", *argv_tail])
 
     with pytest.raises(SystemExit) as excinfo:
@@ -253,7 +253,7 @@ def _drive_main(
 
     monkeypatch.setattr(pipeline, "build_alias_index", capture_the_run)
     monkeypatch.setattr(
-        custom_modules, "dict_of_custom_modules", lambda settings, use_cache: {}
+        custom_modules, "pythonpath_roots", lambda settings, environ: []
     )
     monkeypatch.setattr(ek, "configure_logging", lambda *a, **k: None)
     monkeypatch.setattr(ek, "print_all_errors", lambda *a, **k: None)
@@ -1424,103 +1424,43 @@ def test_main_lets_the_requirements_reader_explain_a_missing_file(
     assert "File does not exist" not in caplog.text
 
 
-def _run_with_the_real_custom_module_scan(monkeypatch, tmp_path, workdir, argv):
-    """Drive cli.main() with the real dict_of_custom_modules, in its own directory.
+def test_main_seeds_the_scan_with_this_runs_pythonpath_folders(monkeypatch, tmp_path):
+    """The scan must start from this run's PYTHONPATH folders, resolved in this run's directory.
 
-    Each case gets a fresh working directory because the real scan writes a
-    pickle into the one it runs in: reusing a directory would let the previous
-    case's cache decide which branch the next one takes. sys.path is narrowed
-    to that directory so the walk is bounded to it.
+    Behaviour under test: the one call that joins PYTHONPATH to the scan,
+    `ImportScan(sys_path_hints=set(pythonpath_roots(settings, os.environ)))`,
+    with the real pythonpath_roots. Every other test that drives the run
+    stubs that function out.
+
+    Concrete bugs this catches: a bare `ImportScan()` loses the folders, so a
+    module at the top of a PYTHONPATH folder is sent to PyPI as if it were a
+    package; a Settings with the wrong `cwd` resolves the relative entry
+    against some other directory and finds nothing; an environment other than
+    the process's own (an empty mapping, say) sees no PYTHONPATH at all.
+
+    Expected value: the entry is relative on purpose. Only this run's working
+    directory turns "pp" into the folder created below.
     """
-    workdir.mkdir(parents=True, exist_ok=True)
-    _drive_main(monkeypatch, tmp_path, argv, uninstalled=set(), all_imports={"os"})
-    monkeypatch.setattr(
-        custom_modules, "dict_of_custom_modules", _REAL_DICT_OF_CUSTOM_MODULES
+    workdir = tmp_path / "work"
+    (workdir / "pp").mkdir(parents=True)
+    _drive_main(
+        monkeypatch, tmp_path, ["--justprint"], uninstalled=set(), all_imports={"os"}
     )
+    monkeypatch.setattr(custom_modules, "pythonpath_roots", _REAL_PYTHONPATH_ROOTS)
     monkeypatch.chdir(workdir)
-    monkeypatch.setattr(sys, "path", [os.fspath(workdir)])
+    monkeypatch.setenv("PYTHONPATH", "pp")
+    stubbed_list_packages = pipeline.list_packages
+    scans = []
+
+    def keep_the_scan(settings, scan, target, **kwargs):
+        scans.append(scan)
+        return stubbed_list_packages(settings, scan, target, **kwargs)
+
+    monkeypatch.setattr(pipeline, "list_packages", keep_the_scan)
+
     cli.main()
 
-
-def test_main_lets_the_custom_module_scan_explain_an_empty_cache(
-    monkeypatch, tmp_path, caplog
-):
-    """The Settings cli.main builds must carry this run's own name, cwd, rawlog and cache choice.
-
-    Behaviour under test: the third of phase 3d's five open `rawlog` holes --
-    the `Settings(...)` handed to dict_of_custom_modules -- together with the
-    `use_cache` argument built beside it from --rc and --no-cache. 3d could
-    not close it because every test that drives the run stubs
-    dict_of_custom_modules out entirely. This one runs the real discovery and
-    reads its effect, in four directions.
-
-    Concrete bugs this catches: `rawlog=True` in that Settings silences the
-    line explaining that no custom-module cache was found, so a user whose
-    run is slow because it rescans sys.path every time is told nothing;
-    `use_cache=False`, or reading the wrong flag for --no-cache, skips the
-    cache lookup altogether, which is the same slowdown with the same
-    silence; `use_cache=True` ignores --no-cache (or --rc) and reuses a stale
-    cache the user explicitly asked veny to rebuild; a wrong `my_name` looks for
-    pickles under a prefix veny never writes, so the cache is never found and
-    every run rescans; a wrong `cwd` looks for them in the wrong directory,
-    with the same result. Expected messages obtained from custom_modules,
-    which logs them on the cache-lookup branch only.
-    """
-    with caplog.at_level(logging.INFO):
-        _run_with_the_real_custom_module_scan(
-            monkeypatch, tmp_path, tmp_path / "plain", []
-        )
-
-    assert (
-        "No existing custom modules pickle files found in the current directory."
-        in caplog.text
-    )
-
-    # --rawlog silences it, so a hardcoded rawlog=False in that Settings dies too.
-    caplog.clear()
-    with caplog.at_level(logging.INFO):
-        _run_with_the_real_custom_module_scan(
-            monkeypatch, tmp_path, tmp_path / "raw", ["--rawlog"]
-        )
-
-    assert "No existing custom modules pickle files" not in caplog.text
-
-    # --no-cache turns the whole cache lookup off, which silences the same
-    # line for a different reason: it pins the use_cache argument, not rawlog.
-    caplog.clear()
-    with caplog.at_level(logging.INFO):
-        _run_with_the_real_custom_module_scan(
-            monkeypatch, tmp_path, tmp_path / "nocache", ["--no-cache"]
-        )
-
-    assert "No existing custom modules pickle files" not in caplog.text
-
-    # --rc means "refresh the custom modules cache", which turns the lookup
-    # off by the other flag: it pins the second half of the use_cache
-    # expression, which --no-cache alone cannot distinguish.
-    caplog.clear()
-    with caplog.at_level(logging.INFO):
-        _run_with_the_real_custom_module_scan(
-            monkeypatch, tmp_path, tmp_path / "rc", ["--rc"]
-        )
-
-    assert "No existing custom modules pickle files" not in caplog.text
-
-    # A cache written under veny's own name, in the directory veny was run
-    # from, is found and loaded: that pins the my_name and cwd arguments,
-    # which the three cases above cannot see because none of them has a
-    # pickle to find.
-    caplog.clear()
-    cached = tmp_path / "cached"
-    cached.mkdir()
-    planted = cached / f".veny_custom_modules_{ek.COMPUTER_NAME}_20260101-010203.pkl"
-    planted.write_bytes(pickle.dumps({}))
-    with caplog.at_level(logging.INFO):
-        _run_with_the_real_custom_module_scan(monkeypatch, tmp_path, cached, [])
-
-    assert f"Loading custom modules from most recent pickle file: {planted}" in (
-        caplog.text
-    )
+    assert [scan.sys_path_hints for scan in scans] == [{(workdir / "pp").resolve()}]
 
 
 def _a_cache_hit(monkeypatch, tmp_path, argv, script_args=()):
@@ -2074,7 +2014,7 @@ def test_a_run_without_its_preferred_python_tags_the_alias_cache_for_the_running
     )
     monkeypatch.setattr(ek, "find_python", lambda: None)
     monkeypatch.setattr(
-        custom_modules, "dict_of_custom_modules", lambda settings, use_cache: {}
+        custom_modules, "pythonpath_roots", lambda settings, environ: []
     )
     monkeypatch.setattr(ek, "configure_logging", lambda *a, **k: None)
     monkeypatch.setattr(ek, "print_all_errors", lambda *a, **k: None)

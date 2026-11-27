@@ -4,56 +4,16 @@ import argparse
 import contextlib
 import logging
 import os
-import pickle
 import sys
 from pathlib import Path
 
-import emmykit as ek
 import pytest
 
 from veny import alias_index, cli, pipeline, state, stdlib_index
 from veny import settings as settings_module
-from veny.analysis import custom_modules
 from veny.analysis.scan_state import ImportScan
 
 from .test_state_values import a_settings as _a_settings
-
-
-@pytest.mark.parametrize(
-    "timestamp",
-    ["20240101-010101", "20260101-010101"],
-    ids=["before-old-cutoff", "after-old-cutoff"],
-)
-def test_a_pickle_of_string_paths_loads_as_paths(
-    tmp_path: Path, timestamp: str
-) -> None:
-    """A custom-modules pickle written with str paths loads back as Path values.
-
-    Behaviour under test: dict_of_custom_modules() coerces every value it
-    reads out of a cached pickle to a pathlib.Path, regardless of the
-    timestamp encoded in the pickle's own filename.
-
-    Concrete bug this catches: the removed date-comparison used to pick
-    between two arms that both coerced str to Path -- one unconditionally,
-    one only for values that were not already a Path. If the coercion were
-    deleted along with the comparison (rather than just the comparison),
-    this would come back with the plain str veny pickled, not a Path, and
-    every consumer that compares these values against a Path -- like the
-    same-directory import checks -- would silently stop matching. The two
-    timestamps pin that the fix does not depend on the now-removed cutoff
-    date: one predates the old cutoff, one postdates it, and both must
-    coerce identically.
-    """
-    helper = tmp_path / "helper.py"
-    cache = tmp_path / f".veny_custom_modules_{ek.COMPUTER_NAME}_{timestamp}.pkl"
-    cache.write_bytes(pickle.dumps({"helper": str(helper)}))
-
-    loaded = custom_modules.dict_of_custom_modules(
-        _a_settings(cwd=tmp_path), use_cache=True
-    )
-
-    assert loaded == {"helper": helper}
-    assert all(isinstance(v, Path) for v in loaded.values())
 
 
 def _scan(script: Path, custom_modules: dict[str, Path]) -> ImportScan:
@@ -61,9 +21,8 @@ def _scan(script: Path, custom_modules: dict[str, Path]) -> ImportScan:
 
     Args:
         script:         The Python file to analyze.
-        custom_modules: Local module name to file path, as the run would
-                        supply -- the seeding the scanner reads to tell a
-                        local module from a PyPI package.
+        custom_modules: Local module name to file path, already known
+                        before the scan starts.
 
     Returns:
         The ImportScan the scanner wrote its findings into.
@@ -183,11 +142,11 @@ def test_a_script_with_no_third_party_imports_yields_an_empty_import_set(
 def test_a_prepopulated_custom_module_outside_the_script_dir_is_recognized(
     tmp_path: Path,
 ) -> None:
-    """scan.custom_modules is seeded before the scan is ever reached.
+    """An entry already in scan.custom_modules is honoured from the first call.
 
-    dict_of_custom_modules() populates scan.custom_modules before
-    list_packages() reaches find_imports_in_script -- the scanner must see
-    that prior state from its very first call. faraway.py lives outside the
+    The collector writes such entries itself when a script loads a module by
+    path (importlib.util.spec_from_file_location), so the scanner must see
+    prior state from its very first call. faraway.py lives outside the
     script's own directory and is not a package, so the only way it can
     resolve is through the prepopulated custom_modules map, never through
     the same-directory or sys.path-hint fallbacks process_import also tries.
@@ -469,12 +428,12 @@ def test_the_scan_list_packages_is_handed_is_the_one_it_fills(
     object the scanner writes into, and the object list_packages returns.
 
     Concrete bug this catches: constructing a fresh ImportScan inside
-    list_packages instead of threading the seeded one through. The scanner
-    resolves a local import by looking the name up in scan.custom_modules,
-    which dict_of_custom_modules filled before list_packages was ever
-    reached; an empty dict makes every local module look like a PyPI package,
-    so veny tries to pip install the user's own file. Expected values
-    obtained by construction: one local helper, one real import.
+    list_packages instead of threading the seeded one through. The run seeds
+    the scan before list_packages is ever reached -- with the PYTHONPATH
+    folders the scanner searches for local modules -- and a fresh one drops
+    that seeding, so a local module looks like a PyPI package and veny tries
+    to pip install the user's own file. Expected values obtained by
+    construction: one local helper, one real import.
     """
     helper = tmp_path / "my_helper.py"
     helper.write_text("import requests\n")

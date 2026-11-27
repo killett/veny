@@ -157,7 +157,7 @@ def test_settings_is_frozen() -> None:
 def test_the_run_builds_exactly_one_settings(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """One Settings object must serve the custom-module walk and the scan.
+    """One Settings object must serve the PYTHONPATH lookup and the scan.
 
     Behaviour under test: that cli.main builds the Settings and both
     consumers below it receive that same object.
@@ -177,11 +177,11 @@ def test_the_run_builds_exactly_one_settings(
     monkeypatch.setattr(ek, "configure_logging", lambda *a, **k: None)
     monkeypatch.setattr(ek, "print_all_errors", lambda *a, **k: None)
 
-    def record_walk(settings: object, **kwargs: object) -> dict[str, Path]:
+    def record_roots(settings: object, environ: object) -> list[Path]:
         seen.append(settings)
-        return {}
+        return []
 
-    monkeypatch.setattr(custom_modules, "dict_of_custom_modules", record_walk)
+    monkeypatch.setattr(custom_modules, "pythonpath_roots", record_roots)
     monkeypatch.setattr(
         analysis_scan,
         "find_imports_in_script",

@@ -41,6 +41,11 @@ alias veny="python3 ~/veny.py"
 then refresh the current shell's command lookup with `hash -r` (bash) or
 `rehash` (zsh), or just open a new terminal.
 
+Those versions also left `.veny_custom_modules_*.pkl` files in the directories
+they were run from. From 0.2.5 veny never reads them, and they are safe to
+delete. In 0.2.4 and earlier a leftover file could make veny skip installing a
+package, so delete them before the first run of those versions.
+
 ### Working on veny itself
 
 ```
@@ -119,8 +124,8 @@ src/veny/
         literals.py       # Evaluates the restricted expression subset veny
                           # reads out of source (sys.path literals, a short
                           # os.path allow-list, pathlib construction).
-        custom_modules.py # Finds the local modules a script imports that are
-                          # not on PyPI.
+        custom_modules.py # Finds the PYTHONPATH folders that may hold the
+                          # user's own modules.
         scan_state.py     # ImportScan, the mutable state one scan
                           # accumulates.
         call_graph.py     # The call graph of a scanned script, and what each

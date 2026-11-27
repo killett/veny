@@ -78,7 +78,7 @@ def _stub_boundaries(monkeypatch: pytest.MonkeyPatch, home: Path) -> list[list[s
     monkeypatch.setattr(logging, "shutdown", lambda: None)
     monkeypatch.setattr(subprocess, "run", record_run)
     monkeypatch.setattr(
-        custom_modules, "dict_of_custom_modules", lambda settings, **kwargs: {}
+        custom_modules, "pythonpath_roots", lambda settings, environ: []
     )
     monkeypatch.setattr(
         pipeline,

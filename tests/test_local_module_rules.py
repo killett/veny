@@ -359,19 +359,16 @@ CASES = [
         OLD_PICKLE_NAMES_A_STRAY,
         "command",
         id="row1-old-pickle",
-        marks=_not_yet("Task 3"),
     ),
     pytest.param(
         STRAY_BELOW_A_PYTHONPATH_FOLDER,
         "command",
         id="row2-stray-below-pythonpath",
-        marks=_not_yet("Task 3"),
     ),
     pytest.param(
         STRAY_BELOW_THE_LAUNCH_DIRECTORY,
         "module",
         id="row3-stray-below-launch-dir-m",
-        marks=_not_yet("Task 3"),
     ),
     pytest.param(
         STRAY_BELOW_THE_LAUNCH_DIRECTORY, "command", id="row3-control-command"

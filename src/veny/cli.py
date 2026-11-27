@@ -108,7 +108,7 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--no-cache",
         action="store_true",
-        help="Don't search the cache. Instead, create a new virtual environment. Also, refresh the custom modules cache.",
+        help="Don't search the cache. Instead, create a new virtual environment.",
     )
     parser.add_argument(
         "--latest",
@@ -129,11 +129,6 @@ def parse_arguments() -> argparse.Namespace:
         "--smallest",
         action="store_true",
         help="Load the smallest cached venv (with the fewest packages) which has all the packages needed now.",
-    )
-    parser.add_argument(
-        "--rc",
-        action="store_true",
-        help="Refresh the custom modules cache.",
     )
     parser.add_argument(
         "--reqs",

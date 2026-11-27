@@ -26,8 +26,8 @@ def test_each_test_runs_under_a_throwaway_home():
 def test_each_test_runs_outside_the_repository():
     """No test may run with the repository as its working directory.
 
-    A bug that would make this fail: dict_of_custom_modules writes its
-    .veny_custom_modules_*.pkl into the process's working directory, so a
-    test that drives a run from the repository root leaves one there.
+    A bug that would make this fail: veny's logging writes
+    logs/.veny-log-* under the process's working directory, so a test that
+    drives a run from the repository root leaves files there.
     """
     assert not Path.cwd().resolve().is_relative_to(REPO_ROOT)
