@@ -12,6 +12,12 @@ directory veny happens to be started from -- so a fake of any of them would
 only prove the fake. See
 docs/superpowers/specs/2026-11-26-local-module-rules-design.md for the
 measurements each row comes from.
+
+A second group of layouts is about relative imports, and about where an
+absolute import inside a package may be looked for. Those are judged by
+running the script itself under plain Python: the package the run dies for
+is exactly what veny must offer to install. See
+docs/superpowers/specs/2026-11-26-relative-imports-design.md.
 """
 
 import ast
@@ -57,6 +63,7 @@ import os
 
 ROOT = os.path.realpath({root!r})
 SUBNAMES = {subnames!r}
+WITHIN = {within!r}
 
 
 def _inside(path):
@@ -72,7 +79,11 @@ def _holds_one(folder):
     return False
 
 
-spec = importlib.util.find_spec({name!r})
+if WITHIN:
+    # The way a relative import inside that package looks the name up.
+    spec = importlib.util.find_spec("." + {name!r}, WITHIN)
+else:
+    spec = importlib.util.find_spec({name!r})
 if spec is None:
     found = False
 elif spec.origin not in (None, "namespace"):
@@ -111,6 +122,9 @@ class Layout:
         must_install: Names veny must list as needing a package. They are
             imported by the module Python would really import, so listing
             them shows veny read that module and not a namesake.
+        within: A package of the layout. When set, the interpreter is asked
+            for `name` the way a relative import inside that package asks:
+            find_spec("." + name, within).
     """
 
     files: dict[str, str]
@@ -124,6 +138,7 @@ class Layout:
     old_pickle: dict[str, str] = dataclasses.field(default_factory=dict)
     must_not_appear: tuple[str, ...] = ()
     must_install: tuple[str, ...] = ()
+    within: str = ""
 
 
 def _build(layout: Layout, root: Path) -> Path:
@@ -192,6 +207,7 @@ def _python_finds_it(layout: Layout, root: Path, script: Path) -> bool:
             root=os.fspath(root),
             name=layout.name,
             subnames=_reached_inside(layout.statement, layout.name),
+            within=layout.within,
         )
     )
     try:
@@ -207,6 +223,33 @@ def _python_finds_it(layout: Layout, root: Path, script: Path) -> bool:
     finally:
         oracle.unlink()
     return bool(json.loads(result.stdout))
+
+
+def _python_dies_for(layout: Layout, root: Path, script: Path) -> str | None:
+    """Run the script under plain Python and name the module the run dies for.
+
+    Returns:
+        The name in the ModuleNotFoundError that ends the run, or None when
+        the script runs to the end.
+    """
+    result = subprocess.run(
+        [sys.executable, os.fspath(script)],
+        cwd=root / layout.launch_dir,
+        env=_environment(layout, root),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    if result.returncode == 0:
+        return None
+    match = re.search(
+        r"^ModuleNotFoundError: No module named '([^']+)'$",
+        result.stderr,
+        re.MULTILINE,
+    )
+    assert match is not None, result.stderr
+    return match.group(1)
 
 
 def _veny_would_install(
@@ -426,6 +469,116 @@ SIBLING_INSIDE_A_PACKAGE = Layout(
     python_finds_it=False,
     launch_dir="proj",
 )
+RELATIVE_COMPILED_SIBLING = Layout(
+    files={
+        "proj/pkg/__init__.py": "X = 1\n",
+        "proj/pkg/mod.py": "from .zzcore import f\n",
+        f"proj/pkg/zzcore{EXT_SUFFIX}": "",
+    },
+    script="proj/run.py",
+    statement="import pkg.mod",
+    name="zzcore",
+    python_finds_it=True,
+    launch_dir="proj",
+    within="pkg",
+)
+
+# Layouts judged by a real run of the script. Each needs at most one package
+# that is not there, so the run dies for exactly the name veny must list.
+RELATIVE_BARE_FOLDER = Layout(
+    files={
+        "proj/pkg/__init__.py": "X = 1\n",
+        "proj/pkg/mod.py": "from .zzsub import helpers\n",
+        "proj/pkg/zzsub/helpers.py": "X = 1\n",
+    },
+    script="proj/run.py",
+    statement="import pkg.mod",
+    name="zzsub",
+    python_finds_it=True,
+    launch_dir="proj",
+)
+RELATIVE_TWO_DOTS = Layout(
+    files={
+        "proj/pkg/__init__.py": "from .sub import mod\n",
+        "proj/pkg/sub/__init__.py": "X = 1\n",
+        "proj/pkg/sub/mod.py": "from ..zzup import y\n",
+        "proj/pkg/zzup.py": "import zzupdep\n\ny = 1\n",
+    },
+    script="proj/run.py",
+    statement="import pkg",
+    name="zzup",
+    python_finds_it=True,
+    launch_dir="proj",
+)
+RELATIVE_NAME_IS_NOT_A_TOP_LEVEL_ONE = Layout(
+    files={
+        "proj/pkg/__init__.py": "X = 1\n",
+        "proj/pkg/mod.py": "from .zzdist import y\n",
+        "proj/pkg/zzdist.py": "y = 1\n",
+    },
+    script="proj/run.py",
+    prelude=("import pkg.mod",),
+    statement="import zzdist",
+    name="zzdist",
+    python_finds_it=False,
+    launch_dir="proj",
+)
+RELATIVE_SUB_PACKAGE = Layout(
+    files={
+        "proj/pkg/__init__.py": "from . import zzsubpkg\n",
+        "proj/pkg/zzsubpkg/__init__.py": "import zzsubdep\n",
+    },
+    script="proj/run.py",
+    statement="import pkg",
+    name="zzsubpkg",
+    python_finds_it=True,
+    launch_dir="proj",
+)
+RELATIVE_IMPORT_IN_A_CALLED_FUNCTION = Layout(
+    files={
+        "proj/pkg/__init__.py": "from .zzmod import g\n\ng()\n",
+        "proj/pkg/zzmod.py": "def g():\n    from .zzsubpkg import h\n",
+        "proj/pkg/zzsubpkg/__init__.py": "import zzlazydep\n\nh = 1\n",
+    },
+    script="proj/run.py",
+    statement="import pkg",
+    name="zzsubpkg",
+    python_finds_it=True,
+    launch_dir="proj",
+)
+SCRIPT_FOLDER_BEATS_A_HELPERS_SIBLING = Layout(
+    files={
+        "proj/zzx.py": "import zzfroma\n",
+        "pp/helper.py": "import zzx\n",
+        "pp/zzx.py": "import zzfromb\n",
+    },
+    script="proj/run.py",
+    statement="import helper",
+    name="zzx",
+    python_finds_it=True,
+    launch_dir="proj",
+    pythonpath=("pp",),
+)
+CALL_THROUGH_A_RELATIVE_NAME = Layout(
+    files={
+        "proj/pkg/__init__.py": "from .zzmod import g\n\ng()\n",
+        "proj/pkg/zzmod.py": (
+            "def g():\n    import zzfn\n\n\ndef unused():\n    import zzunused\n"
+        ),
+    },
+    script="proj/run.py",
+    statement="import pkg",
+    name="zzmod",
+    python_finds_it=True,
+    launch_dir="proj",
+)
+
+
+def _not_yet(task: str) -> pytest.MarkDecorator:
+    """Mark a case today's veny gets wrong; the named task removes the mark."""
+    return pytest.mark.xfail(
+        strict=True, raises=AssertionError, reason=f"fixed by {task}"
+    )
 
 
 CASES = [
@@ -503,11 +656,13 @@ CASES = [
         SIBLING_INSIDE_A_PACKAGE,
         "command",
         id="row8-sibling-inside-a-package",
-        marks=pytest.mark.xfail(
-            strict=True,
-            raises=AssertionError,
-            reason="not fixed: the design's 'Not fixed here' item 1",
-        ),
+        marks=_not_yet("Task 4"),
+    ),
+    pytest.param(
+        RELATIVE_COMPILED_SIBLING,
+        "command",
+        id="relative-compiled-sibling",
+        marks=_not_yet("Task 3"),
     ),
 ]
 
@@ -552,3 +707,84 @@ def test_veny_skips_an_install_only_for_a_name_python_finds_in_the_layout(
         assert name in would_install, output
     for relative in layout.must_not_appear:
         assert not (root / relative).exists(), f"{relative} was executed\n{output}"
+
+
+RUN_CASES = [
+    pytest.param(
+        RELATIVE_BARE_FOLDER,
+        None,
+        id="relative-bare-folder",
+        marks=_not_yet("Task 3"),
+    ),
+    pytest.param(
+        RELATIVE_TWO_DOTS,
+        "zzupdep",
+        id="relative-two-dots",
+        marks=_not_yet("Task 3"),
+    ),
+    pytest.param(
+        RELATIVE_NAME_IS_NOT_A_TOP_LEVEL_ONE,
+        "zzdist",
+        id="relative-name-is-not-a-top-level-one",
+        marks=_not_yet("Task 3"),
+    ),
+    pytest.param(
+        RELATIVE_SUB_PACKAGE,
+        "zzsubdep",
+        id="relative-sub-package",
+        marks=_not_yet("Task 3"),
+    ),
+    pytest.param(
+        RELATIVE_IMPORT_IN_A_CALLED_FUNCTION,
+        "zzlazydep",
+        id="relative-import-in-a-called-function",
+        marks=_not_yet("Task 3"),
+    ),
+    pytest.param(
+        SCRIPT_FOLDER_BEATS_A_HELPERS_SIBLING,
+        "zzfroma",
+        id="script-folder-beats-a-helpers-sibling",
+        marks=_not_yet("Task 4"),
+    ),
+    pytest.param(
+        CALL_THROUGH_A_RELATIVE_NAME, "zzfn", id="call-through-a-relative-name"
+    ),
+]
+
+
+@pytest.mark.parametrize(("layout", "dies_for"), RUN_CASES)
+def test_veny_would_install_exactly_what_a_real_run_of_the_script_dies_for(
+    layout: Layout, dies_for: str | None, tmp_path: Path
+) -> None:
+    """veny's list of packages to install must be what plain Python proves is missing.
+
+    Behaviour under test: the scan's treatment of relative imports, and of
+    absolute imports made from inside a package or from a helper on
+    PYTHONPATH, in a real run started as the `veny` command.
+
+    Concrete bugs this catches: sending a relative import to PyPI under its
+    bare name; letting a relative import's name, or a file that merely sits
+    beside the importing module, satisfy an absolute import Python cannot
+    resolve; never reading a sub-package reached only through a relative
+    import; and reading a namesake Python would not import, then installing
+    for it. Each ends with the script dead on an import after veny reported
+    success, or with a package installed that nothing needs.
+
+    Expected values: `dies_for` is pinned by hand per layout and checked
+    against a real run of the script under this interpreter, which either
+    finishes or stops at ModuleNotFoundError. Every layout is short of at
+    most one package, so veny's list must be exactly that one name, or empty.
+    `python_finds_it` is checked against the same run: the run dies for
+    `name` itself only when Python cannot find it.
+    """
+    root = tmp_path / "layout"
+    script = _build(layout, root)
+
+    assert _python_dies_for(layout, root, script) == dies_for
+    assert layout.python_finds_it is (dies_for != layout.name)
+
+    would_install, output = _veny_would_install(
+        layout, root, script, tmp_path / "home", "command"
+    )
+
+    assert would_install == ([] if dies_for is None else [dies_for]), output
