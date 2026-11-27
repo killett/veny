@@ -4,7 +4,7 @@
     {
       "id": 1,
       "subject": "Task 1: Differential rows for relative imports",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** `tests/test_local_module_rules.py` holds the spec's eight rows and\nthe keep-working layout, each checked against a real interpreter, with the\nseven cases today's veny gets wrong marked as strict expected failures.\n\n**Files:**\n- Modify: `tests/test_local_module_rules.py`\n- Modify: `PROGRESS.md` — **Next action**, `Task 1 of` → `Task 2 of`\n\n**Acceptance Criteria:**\n- [ ] The file has a second test,\n  `test_veny_would_install_exactly_what_a_real_run_of_the_script_dies_for`,\n  with seven cases, and the first test has one new case,\n  `relative-compiled-sibling`.\n- [ ] Run with `--runxfail`, eight cases fail, each with the assertion this\n  task lists for it.\n- [ ] Run normally, the file ends `23 passed, 8 xfailed`.\n- [ ] No file under `src/` changes.\n- [ ] The full suite ends `559 passed, 8 xfailed`.\n\n**Verify:** `pixi run python -m pytest -q tests/test_local_module_rules.py` → `23 passed, 8 xfailed`\n\n```json:metadata\n{\"files\": [\"tests/test_local_module_rules.py\", \"PROGRESS.md\"], \"verifyCommand\": \"pixi run python -m pytest -q tests/test_local_module_rules.py\", \"acceptanceCriteria\": [\"The file has a second test, `test_veny_would_install_exactly_what_a_real_run_of_the_script_dies_for`, with seven cases, and the first test has one new case, `relative-compiled-sibling`.\", \"Run with `--runxfail`, eight cases fail, each with the assertion this task lists for it.\", \"Run normally, the file ends `23 passed, 8 xfailed`.\", \"No file under `src/` changes.\", \"The full suite ends `559 passed, 8 xfailed`.\"], \"modelTier\": \"standard\"}\n```"
     },
     {
@@ -44,5 +44,5 @@
       ]
     }
   ],
-  "lastUpdated": "2026-11-27T00:00:00Z"
+  "lastUpdated": "2026-11-27T16:30:00Z"
 }

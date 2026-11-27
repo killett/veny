@@ -568,11 +568,14 @@ In `PROGRESS.md`, **Next action**: change `Task 1 of` to `Task 2 of`.
 git add tests/test_local_module_rules.py PROGRESS.md
 git commit -m "test: add differential rows for relative imports
 
-Seven of the nine new cases are strict expected failures until the
+Seven of the eight new cases are strict expected failures until the
 scanner tells a relative import from an absolute one.
 
 Co-Authored-By: Claude <noreply@anthropic.com>"
 ```
+
+(Amended during execution: this message first said "nine new cases". See
+"Execution amendments", 1.)
 
 ---
 
@@ -2604,4 +2607,12 @@ so that a reviewer knows they were tried.
 
 ## Execution amendments
 
-None at the time of writing. Task 5 replaces this sentence.
+Corrections made while the plan was executed. Each was a defect in this
+plan, found by an implementer or a reviewer. The task text above carries a
+note at each place. Task 5 checks this list is complete.
+
+1. **Task 1, Step 10, the commit message.** The plan said "Seven of the nine
+   new cases". Task 1 adds eight cases, one in `CASES` and seven in
+   `RUN_CASES`, and marks seven of them. The eighth marked case, row 8, was
+   already in the file. The implementer wrote "eight", and the commit
+   carries that.
