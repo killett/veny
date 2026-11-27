@@ -2994,3 +2994,19 @@ The task text above carries a note at each place.
    `src/veny/helper_env.py`, because `stdlib_index` may not import its layer
    peer `alias_index`, and applied it at all four sites with one live test
    each. The suite counts for Tasks 5 and 6 rose by two.
+5. **Task 6, Step 2.** The report test's red run fails against the existing
+   `Uninstalled imports: []` log line, not against an empty string.
+6. **The whole-branch review and its fix wave (`912d060`).** The review
+   measured four layouts that worked on `main` and failed on the branch, and
+   one new way for an unrelated folder to hide an install. Task 4's lookup
+   was rewritten: the path folders became an ordered list led by the
+   script's own folder; source is looked for everywhere before compiled or
+   sourceless modules, and a folder without `__init__.py` comes last and
+   counts only for a sub-module an import reaches for directly inside it.
+   The preflight ruling that Task 4's two branches should stay as written
+   was reversed. The suite ended at `558 passed, 1 xfailed` and mypy at 22.
+7. **Still open.** The fix wave's own review found one regression it
+   introduced (a relative import of a sub-folder without `__init__.py`) and
+   seven minor limits. They are listed in the design's "Not fixed here",
+   items 10 to 16. The process allows one fix wave, so they were recorded
+   and put to the owner instead of being fixed in a second wave.

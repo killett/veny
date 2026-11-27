@@ -44,11 +44,13 @@ gotchas ledger.
   | **4b** `docs/superpowers/plans/2026-08-21-last-used-persistence.md` (executed, complete on branch `last-used-persistence`) | The `LastUsed` persistence change (design amendment 9), which breaks the `ek.Options` coupling and deletes `run_options.py`, the `cli.Options` re-export, `pathlibcutoff` and its two readers, and the test references in both spellings. Also deletes `json_types.py` and the pickle `PATHLIB_CUTOFF`, and stops `find_match_dir_in_cache` mutating the `argparse.Namespace` (user rulings, 2026-08-21). |
   | **4c** `docs/superpowers/plans/2026-08-23-behaviour-changes-4c.md` (executed, complete on branch `behaviour-changes-4c`) | The remaining behaviour changes: the in-virtualenv guard (USER RULING 2026-08-20), `--feeling-lucky`'s missing signal normalization, latent defects 1 and 3, and the residual dead arguments. |
 
-**Next action:** **the owner decides whether to merge `local-module-rules`
-and release it as 0.2.5.** All six tasks of
-`docs/superpowers/plans/2026-11-26-local-module-rules.md` are complete on
-that branch, unmerged and unreleased (see "Local modules by Python's rules"
-below). The
+**Next action:** **fix one regression on `local-module-rules` before it is
+merged; the owner chooses how.** All six tasks of
+`docs/superpowers/plans/2026-11-26-local-module-rules.md` and one fix wave
+are on that branch, unmerged and unreleased. The fix wave's own review found
+that a relative import of a sub-folder without `__init__.py` is now sent to
+PyPI (the design's "Not fixed here", item 10; see "Local modules by Python's
+rules" below). The
 2026-10-21/22 hygiene pass (below) is merged to `main` at `a02d578`; local
 `main` is 62 commits ahead of `origin/main` (2026-10-22) and has not been
 pushed. veny 0.2.3,
@@ -116,19 +118,31 @@ record, kept for its decisions and gotchas.
 Future releases need only: bump `__version__` in `src/veny/__init__.py`,
 commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
 
-### Local modules by Python's rules (2026-11-26): implemented on branch `local-module-rules`, not merged or released
+### Local modules by Python's rules (2026-11-26): implemented on branch `local-module-rules`, one regression open, not merged or released
 
 - Design doc: `docs/superpowers/specs/2026-11-26-local-module-rules-design.md`
-  (approved 2026-11-26). It carries the measurements, the decision, what is
-  deliberately not fixed, and the owner's four rulings.
+  (approved 2026-11-26, amended during execution). It carries the
+  measurements, the decision, the owner's four rulings, and "Not fixed
+  here": sixteen items, the canonical list of what this work leaves wrong.
 - Branch: `local-module-rules`, off `main` at `13fb979`. It holds the design
-  doc, the plan and this entry.
+  doc, the plan, the six tasks, one fix round (Task 5) and one fix wave
+  (`912d060`).
 - Plan: `docs/superpowers/plans/2026-11-26-local-module-rules.md`, all six
-  tasks complete. The suite is 501 → 536 passed, with one strict expected
-  failure left: differential row 8, the stray file inside a package, which
-  the design leaves for a follow-up. mypy stays at its 23-error ceiling.
-- Release: not done. `README.md` already says "from 0.2.5"; the bump, tag and
-  release follow `RELEASING.md` when the owner asks.
+  tasks complete; its last section lists every correction made during
+  execution. The suite is 501 → 558 passed, with one strict expected failure
+  left: differential row 8, the stray file inside a package, which the
+  design leaves for a follow-up. mypy is at 22, one below its old ceiling.
+- **Open regression** (design item 10): inside a package,
+  `from .zzsub import helpers` with no `pkg/zzsub/__init__.py` is sent to
+  PyPI. Plain Python runs it and the branch handled it until `912d060`.
+  Found by the fix wave's re-review, which reproduced it. Not fixed, because
+  the process allows one fix wave. Two ways to fix it: a narrow one (let the
+  lookup beside the importing file accept a bare folder or compiled module
+  only for a name that file imports relatively), or the full separation of
+  relative from absolute imports, which also closes row 8.
+- Release: not done, and not before that regression is fixed. `README.md`
+  already says "from 0.2.5"; the bump, tag and release follow `RELEASING.md`
+  when the owner asks.
 - Origin: the deferred item "custom-module pickles left by the single-file
   veny steer the packaged one" (2026-11-25) became active work and moved into
   the design doc. An earlier attempt that only deleted the cache was discarded
@@ -4310,7 +4324,30 @@ wiring rationale and for two Minors deliberately left unfixed.
   probably to launch with `venv_build_interpreter(target.python_command)`,
   but it needs a live run under a tool-install shape, the same as the
   activated-virtualenv entry above.
+- **What the local-module rules work leaves wrong** (2026-11-26) is listed
+  once, in the design's "Not fixed here"
+  (`docs/superpowers/specs/2026-11-26-local-module-rules-design.md`, items 1
+  to 16). Item 10 is an open regression and is under Open questions below;
+  the rest are limits with no owner. Not repeated here.
+- **An empty `__init__.py` logs two ERROR lines on every scan** (found by
+  the whole-branch review, 2026-11-26; present on `main` too, not caused by
+  that branch). `analysis/scan._analyze_module` treats an empty file as
+  unreadable ("Could not read file: …/__init__.py"). The scan carries on and
+  the verdict is right, but an empty `__init__.py` is the common case and the
+  message reads as a fault. **No owner assigned.**
+- **A `PYTHONPATH` folder whose path contains `/lib/` is never scanned**
+  (same review; present on `main` too). `settings.DEFAULT_STAY_OUT_LIST`
+  holds the fragment `/lib/`, and `is_standard_path` matches it anywhere in
+  the path, so `~/lib/python` on `PYTHONPATH` is treated as a folder of
+  installed packages. Its modules count as already available, which is the
+  right verdict, but their own imports are never read, so a package only
+  they need is not installed. **No owner assigned.**
 
 ## Open questions
 
-- None currently blocking.
+- **How should the open regression on `local-module-rules` be fixed?**
+  (2026-11-26; blocks merging that branch.) Narrow: accept a bare folder or a
+  compiled module beside the importing file only for a name that file
+  imports relatively. Full: separate relative from absolute imports in the
+  scanner, which also closes row 8, the item the owner chose to leave. See
+  the entry under Current work.

@@ -1,8 +1,11 @@
 # Local modules by Python's rules — design
 
-**Status:** approved 2026-11-26. Parts 1, 3 and 4 follow the direction the
-owner approved in conversation that day. Part 2 was found while writing this
-document, and the owner ruled it in; see "Rulings" at the end.
+**Status:** approved 2026-11-26 and implemented on branch
+`local-module-rules`, with one regression open (see "Not fixed here", item
+10) and amendments marked where they were made. Parts 1, 3 and 4 follow the
+direction the owner approved in conversation that day. Part 2 was found
+while writing this document, and the owner ruled it in; see "Rulings" at the
+end.
 **Scope:** how veny decides that an imported name needs no package installed,
 because it is the user's own code or is already available. Removes the
 custom-module pickle cache and the directory-tree search, keeps the launch
@@ -145,17 +148,31 @@ the launcher. Python cannot import any of them without a `sys.path` line.
   an interpreter older than 3.11 ignores the variable but rejects the flag,
   and the activated-virtualenv branch can meet such an interpreter. The
   script itself is launched exactly as before.
-- The scanner recognises a folder with no `__init__.py` as the user's package
-  when a `.py` file exists somewhere inside it (the search stops at the first
-  one). It looks in the two places it already looks for files and packages:
-  beside the importing file, and at the top of each hint folder. The folder's
-  modules are not scanned for their own imports.
+- The scanner recognises, at the top of each path folder, the things Python
+  imports from there that veny's source lookup misses. The path folders are
+  an ordered list: the script's own folder, the `PYTHONPATH` folders in
+  order, then the folders the script adds. A module with source is looked
+  for everywhere first. Then come two kinds with nothing to read, neither of
+  which is scanned for its own imports:
+  - a compiled or sourceless module: `name.so`, `name.<tag>.so`, `name.pyd`
+    or `name.pyc`;
+  - last, a folder with no `__init__.py`, and only when an import statement
+    reaches for a sub-module that sits directly inside it. `from tools
+    import plotting` needs `tools/plotting.py`. A bare `import tools` is
+    never satisfied by a folder.
 
-The second bullet exists only to prevent a regression from the first. Today a
-folder without `__init__.py` beside the script "works" solely through the
-leak, and only when veny is started from the script's folder. Measured with
-the variable set and no scanner change: `from zznspkg import mod` went from
-running to being sent to PyPI.
+(Amended after the whole-branch review, 2026-11-26. The first version of
+this bullet counted a folder when any `.py` file existed anywhere inside it,
+looked beside every importing file, and tried the folder before looking
+elsewhere. The review measured four layouts that worked on `main` and failed
+with it, and a checkout of a library beside a script hiding that library's
+install. Commit `912d060` carries the rule above.)
+
+The second bullet exists only to prevent a regression from the first. Before
+this change, a folder without `__init__.py` or a compiled module beside the
+script "worked" solely through the leak, and only when veny was started from
+the script's folder. Measured with the variable set and no scanner change:
+`from zznspkg import mod` went from running to being sent to PyPI.
 
 Measured with the variable exported for a whole veny run, as a prototype of
 this change: rows 4 and 5 list the name as uninstalled, and rows 6 and 7
@@ -240,6 +257,41 @@ Each of these is recorded so that it is a known limit and not a surprise.
 9. **Interpreters older than 3.11** ignore `PYTHONSAFEPATH`, so a helper
    started on one still sees the launch directory. veny builds on 3.12 or
    later; only the activated-virtualenv branch can meet an older one.
+
+### Open at `912d060`: one regression, and the limits the last review measured
+
+Items 10 to 16 come from the re-review of the fix wave. Item 10 is a
+regression this branch introduced and must be fixed before it is merged. The
+rest are limits.
+
+10. **REGRESSION, not yet fixed. A relative import of a sub-folder without
+    `__init__.py`.** Inside a regular package, `from .zzsub import helpers`
+    with `pkg/zzsub/helpers.py` and no `pkg/zzsub/__init__.py` is sent to
+    PyPI. Plain Python runs it, and the branch handled it until `912d060`.
+    The scanner treats a relative import as a top-level name (item 1's
+    cause), and the lookup beside the importing file that happened to resolve
+    it was removed so that an absolute import could no longer reach a sibling
+    folder. Fixing it means telling relative imports from absolute ones, at
+    least for this lookup.
+11. **A folder used only through a bare import.** `import plugins` followed
+    by `importlib.import_module(f"plugins.{name}")` is no longer the user's
+    own, because no import statement names a sub-module. Plain Python runs
+    it.
+12. **Late evidence.** When the only statement that reaches inside a bare
+    folder sits in a function of a module first reached from a function, the
+    verdict can differ from run to run.
+13. **Compiled modules are matched by their last suffix.** A `.so` built for
+    another Python version, `name.old.so`, and a `.pyd` on Linux are taken
+    as the user's module though Python will not import them. The run then
+    fails at the import.
+14. **Order of the folders a script adds.** They are searched after
+    `PYTHONPATH` even when the script uses `sys.path.insert(0, ...)`, and
+    folders added by two different modules are not in a fixed order.
+15. **Cost beside a large folder.** Looking for a compiled module lists the
+    folder once per unresolved name: 30,000 files beside a script with 40
+    external imports took a run from 1.3 s to 3.0 s.
+16. **A flat checkout.** `X/X.py` or `X/X/` beside a script that does
+    `from X import X` still hides the install of `X`.
 
 ## Consequences for upgrading
 
