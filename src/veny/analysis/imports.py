@@ -49,19 +49,22 @@ class SysPathVisitor(ast.NodeVisitor):
 
     def __init__(self, pathlib_aliases: set[str] | None = None) -> None:
         """Initialize the sys.path visitor."""
-        self.paths = set()
+        self.paths: set[str] = set()
         self.unreadable: list[tuple[int, str]] = []
         self._aliases = pathlib_aliases or set()
 
     def visit_Assign(self, node: ast.Assign) -> None:
         """Visit an assignment statement and check if it's modifying sys.path."""
-        if node.targets and _is_sys_path(node.targets[0]):
+        target = node.targets[0] if node.targets else None
+        if target is not None and _is_sys_path(target):
             paths = safe_eval(ast.unparse(node.value), pathlib_aliases=self._aliases)
             if isinstance(paths, list):
-                for path in paths:
-                    self.paths.add(path)
+                self.paths.update(path for path in paths if isinstance(path, str))
             else:
                 self.unreadable.append((node.lineno, ast.unparse(node)))
+        elif isinstance(target, ast.Subscript) and _is_sys_path(target.value):
+            # sys.path[0:0] = [...] and its relatives are not interpreted.
+            self.unreadable.append((node.lineno, ast.unparse(node)))
         self.generic_visit(node)
 
     def visit_AugAssign(self, node: ast.AugAssign) -> None:
@@ -75,52 +78,88 @@ class SysPathVisitor(ast.NodeVisitor):
         if isinstance(node.func, ast.Attribute) and _is_sys_path(node.func.value):
             if node.func.attr in {"append", "insert"}:
                 # None is safe_eval's "could not evaluate". An empty string
-                # evaluated fine and is skipped, as it always has been.
+                # evaluated fine: it is the directory the script is started
+                # from, and the scan turns it into that folder.
                 path = (
                     safe_eval(ast.unparse(node.args[-1]), pathlib_aliases=self._aliases)
                     if node.args
                     else None
                 )
-                if path is None:
-                    self.unreadable.append((node.lineno, ast.unparse(node)))
-                elif path:
+                if isinstance(path, str):
                     self.paths.add(path)
+                else:
+                    self.unreadable.append((node.lineno, ast.unparse(node)))
             elif node.func.attr == "extend":
                 self.unreadable.append((node.lineno, ast.unparse(node)))
+        elif (
+            isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "site"
+            and node.func.attr == "addsitedir"
+        ):
+            # Adds a folder to sys.path as well; not interpreted.
+            self.unreadable.append((node.lineno, ast.unparse(node)))
         self.generic_visit(node)
 
 
-def _holds_python_source(folder: Path) -> bool:
-    """Report whether a Python source file sits anywhere inside a folder.
+# The last suffix of an extension module. Its full suffix carries an
+# interpreter tag in the middle (name.cpython-312-x86_64-linux-gnu.so,
+# name.abi3.so), and the interpreter that will run the script need not be the
+# one running veny, so the tag is not matched.
+_EXTENSION_SUFFIXES: tuple[str, ...] = (".so", ".pyd")
+
+
+def _compiled_module(folder: Path, name: str) -> Path | None:
+    """Find a module in a folder that has no source for veny to read.
 
     Args:
-        folder: The directory to look in.
+        folder: The directory to look in, top level only.
+        name: The module's name.
 
     Returns:
-        True as soon as one file with a Python extension is found, at any
-        depth. An unreadable folder counts as holding none.
+        An extension module (`name.so`, `name.<tag>.so`, `name.pyd`) or a
+        sourceless `name.pyc`, if one is a file directly in the folder; else
+        None. A folder that cannot be listed holds none.
     """
-    for _root, _dirs, files in os.walk(folder, onerror=lambda error: None):
-        if any(name.casefold().endswith(ek.PYTHON_EXTENSIONS) for name in files):
-            return True
-    return False
+    try:
+        entries = sorted(folder.glob(f"{name}.*"))
+    except OSError:
+        return None
+    for entry in entries:
+        is_bytecode = entry.name == f"{name}.pyc"
+        if (is_bytecode or entry.suffix in _EXTENSION_SUFFIXES) and ek.safe_is_file(
+            entry
+        ):
+            return entry
+    return None
 
 
-def _is_source_folder(folder: Path) -> bool:
-    """Report whether a folder with no __init__.py is still the user's package.
+def _holds_submodule(folder: Path, subnames: set[str]) -> bool:
+    """Report whether a folder directly holds a sub-module that is imported from it.
 
-    Python imports any directory as a namespace package, so being a directory
-    proves nothing: a data folder that happens to be called `yaml` would
-    otherwise stop PyYAML from being installed. Holding Python source is the
-    evidence that the folder is meant to be imported.
+    Python imports any directory as a namespace package, so a folder with no
+    __init__.py proves nothing by existing: a data folder called `yaml`, or a
+    checkout of a library beside a script that imports the installed one,
+    would otherwise stop the real package from being installed. What the
+    importing code reaches for inside the folder is the evidence.
+    `from zzns import mod` is satisfied by `zzns/mod.py`. A bare `import zzns`
+    names nothing inside, so a folder never satisfies it.
 
     Args:
         folder: The candidate, already resolved.
+        subnames: The names imported from directly inside it, as the scan
+            recorded them.
 
     Returns:
-        True if it is a directory holding Python source.
+        True if one of them is a module, a folder or a compiled module
+        directly inside the folder.
     """
-    return ek.safe_is_dir(folder) and _holds_python_source(folder)
+    return any(
+        ek.safe_is_file(folder / f"{sub}.py")
+        or ek.safe_is_dir(folder / sub)
+        or _compiled_module(folder, sub) is not None
+        for sub in subnames
+    )
 
 
 def process_import(
@@ -184,17 +223,6 @@ def process_import(
             logging.debug("Added subfolder: %s", module_path_str)
         return True
 
-    # Check if the import is a folder without __init__.py that holds source.
-    if module_path_str not in scan.subfolders and _is_source_folder(potential_dir_path):
-        scan.custom_modules[module_name] = potential_dir_path
-        scan.loaded_custom_modules.add(module_name)
-        scan.subfolders.append(module_path_str)
-        if logging.getLogger().isEnabledFor(logging.DEBUG):
-            logging.debug(
-                "Resolved local folder without __init__.py to: %s", potential_dir_path
-            )
-        return True
-
     # Check if this module is in the custom_modules dictionary.
     if module_name in scan.custom_modules:
         module_file = scan.custom_modules[module_name]
@@ -206,7 +234,8 @@ def process_import(
                 )
         return True
 
-    # --- fall back to sys.path hints (folders added at runtime) ---
+    # --- then the top of each path folder: the script's own, PYTHONPATH's,
+    # --- and those the script adds
     for root in scan.sys_path_hints:
         # Look for a single-file module
         candidate = (root / f"{module_path_str}.py").expanduser().resolve()
@@ -230,13 +259,39 @@ def process_import(
                 )
             return True
 
-        # Look for a folder without __init__.py that holds source
-        if _is_source_folder(pkg):
-            scan.custom_modules[module_name] = pkg
+    # Nothing with source to read, beside the importing file or at the top of
+    # any path folder. Two kinds of module have none. Both are looked for only
+    # in the path folders, which is where Python looks: an import inside a
+    # package cannot reach something that merely sits beside the importing
+    # module.
+    for root in scan.sys_path_hints:
+        compiled = _compiled_module(root, module_path_str)
+        if compiled is not None:
+            scan.custom_modules[module_name] = compiled
             scan.loaded_custom_modules.add(module_name)
             if logging.getLogger().isEnabledFor(logging.DEBUG):
                 logging.debug(
-                    "Resolved via sys.path hint (folder): %s → %s", module_name, pkg
+                    "Resolved to a compiled module: %s → %s", module_name, compiled
+                )
+            return True
+
+    # A folder without __init__.py comes last, as it does for Python: a
+    # regular module or package anywhere on the path wins over it.
+    subnames = scan.submodule_names.get(module_name, set())
+    for root in scan.sys_path_hints:
+        folder = (root / module_path_str).expanduser().resolve()
+        if (
+            ek.safe_is_dir(folder)
+            and not ek.safe_is_file(folder / "__init__.py")
+            and _holds_submodule(folder, subnames)
+        ):
+            scan.custom_modules[module_name] = folder
+            scan.loaded_custom_modules.add(module_name)
+            if logging.getLogger().isEnabledFor(logging.DEBUG):
+                logging.debug(
+                    "Resolved to a folder without __init__.py: %s → %s",
+                    module_name,
+                    folder,
                 )
             return True
 
@@ -273,6 +328,7 @@ class ImportFunctionCollector(ast.NodeVisitor):
             full_name = alias.name
             top_level_package = full_name.split(".")[0]
             self.aliases[name] = full_name
+            self._note_submodule(full_name)
             if self.current_function:
                 self.module_info.functions[
                     self.current_function
@@ -294,6 +350,8 @@ class ImportFunctionCollector(ast.NodeVisitor):
             # names the script's own package, never a distribution.
             if not top_level_package:
                 continue
+            if alias.name != "*":
+                self._note_submodule(full_name)
             if self.current_function:
                 self.module_info.functions[
                     self.current_function
@@ -634,6 +692,21 @@ class ImportFunctionCollector(ast.NodeVisitor):
         tail = name[i:]
         return f"{base}.{tail}" if tail else base
 
+    def _note_submodule(self, dotted_name: str) -> None:
+        """Record what an import reaches for directly inside a top-level name.
+
+        `import a.b.c` and `from a.b import c` both reach for `b` inside `a`;
+        `from a import b` reaches for `b`. This is the only evidence that a
+        folder with no __init__.py is meant to be imported, so process_import
+        reads it before it treats such a folder as the user's own.
+
+        Args:
+            dotted_name: The absolute dotted name the import statement names.
+        """
+        parts = dotted_name.split(".")
+        if len(parts) > 1 and parts[1]:
+            self.scan.submodule_names.setdefault(parts[0], set()).add(parts[1])
+
     def _register_loaded_module(self, found: tuple[str, str | None]) -> None:
         """Record a dynamically loaded module and, when known, its file path.
 
@@ -653,6 +726,7 @@ class ImportFunctionCollector(ast.NodeVisitor):
         top_level = module_name.split(".")[0] if module_name else None
         if not top_level:
             return
+        self._note_submodule(module_name)
         if self.current_function:
             self.module_info.functions[self.current_function].imports_in_function.add(
                 top_level

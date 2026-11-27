@@ -306,7 +306,7 @@ def test_the_scan_records_the_local_files_folders_and_sys_path_it_followed(
 ) -> None:
     """The scan's three bookkeeping fields must be the run's own objects, not fresh ones.
 
-    Behaviour under test: three of the seven fields
+    Behaviour under test: three of the eight fields
     pipeline.find_imports_in_script hands the scanner as its ImportScan.
     Measured by substitution: replacing samedir_files, subfolders or
     sys_path_hints with a fresh empty container left the whole suite green --
@@ -645,8 +645,8 @@ def test_a_folder_without_init_that_holds_python_is_the_users_package(
 ) -> None:
     """`from zzns import mod` is the user's own when zzns/ holds mod.py.
 
-    Behaviour under test: process_import's lookup beside the importing file,
-    for a folder with no __init__.py.
+    Behaviour under test: process_import's lookup at the top of the script's
+    own folder, for a folder with no __init__.py.
 
     Concrete bug this catches: requiring __init__.py. Python 3 imports such a
     folder as a namespace package, so the script runs under plain Python;
@@ -668,7 +668,6 @@ def test_a_folder_without_init_that_holds_python_is_the_users_package(
     assert scan.all_imports == set()
     assert scan.custom_modules == {"zzns": project / "zzns"}
     assert scan.loaded_custom_modules == {"zzns"}
-    assert scan.subfolders == ["zzns"]
     assert caplog.text == ""
 
 
@@ -738,7 +737,7 @@ def test_a_bare_folder_at_the_top_of_a_hint_folder_is_the_users_package(
     project.mkdir()
     script = project / "s.py"
     script.write_text("from zzns import mod\n\nprint(mod.X)\n")
-    scan = ImportScan(sys_path_hints={hinted})
+    scan = ImportScan(sys_path_hints=[hinted])
 
     pipeline.find_imports_in_script(
         _a_settings(cwd=project, rawlog=True),
@@ -809,12 +808,13 @@ def test_the_scan_warns_about_a_path_line_it_cannot_read(
 
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     assert warnings == [
-        f"Cannot read the folder added to sys.path at {script}:6 "
-        "(sys.path.insert(0, os.path.dirname(__file__))). A module in that "
-        "folder will not be recognised as your own.",
-        f"Cannot read the folder added to sys.path at {helper}:3 "
-        "(sys.path.extend(['/nowhere'])). A module in that folder will not be "
-        "recognised as your own.",
+        f"Cannot tell what {script}:6 adds to sys.path "
+        "(sys.path.insert(0, os.path.dirname(__file__))). A module that "
+        "Python finds only through that line will not be recognised as your "
+        "own.",
+        f"Cannot tell what {helper}:3 adds to sys.path "
+        "(sys.path.extend(['/nowhere'])). A module that Python finds only "
+        "through that line will not be recognised as your own.",
     ]
 
 
@@ -849,3 +849,272 @@ def test_report_names_every_module_treated_as_the_users_with_its_path(
         pipeline.report(_a_settings(rawlog=True), scan, _a_requirements())
         pipeline.report(_a_settings(rawlog=False), ImportScan(), _a_requirements())
     assert "Your own modules" not in caplog.text
+
+
+def test_a_bare_import_is_never_satisfied_by_a_folder(tmp_path: Path) -> None:
+    """`import zzclone` is not the user's own just because a zzclone/ folder exists.
+
+    Behaviour under test: the evidence process_import demands of a folder
+    with no __init__.py -- that the importing code reaches for something
+    directly inside it.
+
+    Concrete bug this catches: counting any Python file anywhere inside. A
+    checkout of a library beside a script that imports the installed library
+    (the repository folder holds src/<name>/..., and no __init__.py at its
+    top) would be taken for the user's own package from any launch
+    directory, the library would not be installed, and `import zzclone`
+    would hand the script an empty namespace.
+    """
+    project = tmp_path / "proj"
+    (project / "zzclone" / "src" / "zzclone").mkdir(parents=True)
+    (project / "zzclone" / "src" / "zzclone" / "core.py").write_text("X = 1\n")
+    script = project / "s.py"
+    script.write_text("import zzclone\n\nprint(zzclone)\n")
+
+    scan = _scan(script, {})
+
+    assert scan.all_imports == {"zzclone"}
+    assert scan.custom_modules == {}
+
+
+def test_a_folder_counts_only_for_a_sub_module_that_is_directly_inside(
+    tmp_path: Path,
+) -> None:
+    """`from zzns import missing` is not satisfied by a zzns/ that holds other files.
+
+    Concrete bug this catches: accepting the folder because it holds some
+    Python file. Python would raise ImportError for the name that is not
+    there, so the folder is not what the script is importing.
+    """
+    project = tmp_path / "proj"
+    (project / "zzns").mkdir(parents=True)
+    (project / "zzns" / "other.py").write_text("X = 1\n")
+    script = project / "s.py"
+    script.write_text("from zzns import missing\n\nprint(missing)\n")
+
+    scan = _scan(script, {})
+
+    assert scan.all_imports == {"zzns"}
+
+
+def test_a_regular_package_elsewhere_beats_a_bare_folder_beside_the_script(
+    tmp_path: Path,
+) -> None:
+    """A package with __init__.py in a later path folder wins over a nearer bare folder.
+
+    Behaviour under test: the order of process_import's lookups. Python uses a
+    folder without __init__.py only when no regular module or package of that
+    name exists anywhere on the path.
+
+    Concrete bug this catches: trying the bare folder in each place before
+    moving to the next place. veny would then never read the real package,
+    and the packages it imports would not be installed.
+    """
+    hinted = tmp_path / "hinted"
+    (hinted / "zzdup").mkdir(parents=True)
+    (hinted / "zzdup" / "__init__.py").write_text("import numpy\n")
+    (hinted / "zzdup" / "mod.py").write_text("X = 1\n")
+    project = tmp_path / "proj"
+    (project / "zzdup").mkdir(parents=True)
+    (project / "zzdup" / "mod.py").write_text("X = 2\n")
+    script = project / "s.py"
+    script.write_text("from zzdup import mod\n\nprint(mod.X)\n")
+    scan = ImportScan(sys_path_hints=[hinted])
+
+    pipeline.find_imports_in_script(
+        _a_settings(cwd=project, rawlog=True),
+        scan,
+        script,
+        is_stdlib=stdlib_index.for_running_interpreter().__contains__,
+    )
+
+    assert scan.custom_modules["zzdup"] == hinted / "zzdup"
+    assert scan.all_imports == {"numpy"}
+
+
+def test_a_bare_folder_beside_a_module_inside_a_package_is_out_of_reach(
+    tmp_path: Path,
+) -> None:
+    """Inside a package, an absolute import cannot reach a folder beside the importing module.
+
+    Behaviour under test: where process_import looks for a folder without
+    __init__.py -- the top of the path folders only.
+
+    Concrete bug this catches: also looking beside whichever file contains
+    the import. Python resolves `from zzsibdir import x` against sys.path,
+    and pkg/ is not on it, so the import fails unless a package provides
+    zzsibdir; veny must go on to treat the name as one that needs installing.
+    """
+    project = tmp_path / "proj"
+    (project / "pkg" / "zzsibdir").mkdir(parents=True)
+    (project / "pkg" / "__init__.py").write_text("")
+    (project / "pkg" / "mod.py").write_text("from zzsibdir import x\n")
+    (project / "pkg" / "zzsibdir" / "x.py").write_text("X = 1\n")
+    script = project / "s.py"
+    script.write_text("import pkg.mod\n\nprint(pkg.mod)\n")
+
+    scan = _scan(script, {})
+
+    assert scan.all_imports == {"zzsibdir"}
+
+
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "zzext.cpython-312-x86_64-linux-gnu.so",
+        "zzext.abi3.so",
+        "zzext.pyd",
+        "zzext.pyc",
+    ],
+    ids=["tagged-so", "abi3-so", "pyd", "sourceless-pyc"],
+)
+def test_a_compiled_module_beside_the_script_is_the_users_own(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, filename: str
+) -> None:
+    """An extension module or a sourceless .pyc in the script's folder needs no package.
+
+    Behaviour under test: process_import's lookup, at the top of each path
+    folder, for a module with no source to read.
+
+    Concrete bug this catches: recognising only .py files and packages. An
+    f2py, Cython or pybind11 module built beside the script imports under
+    plain Python; veny would send its name to PyPI and either refuse to run
+    or install an unrelated package of that name. The ERROR assertion pins
+    that the file is recorded without being opened as source.
+
+    Expected values: the tag in the first filename is deliberately not this
+    interpreter's. The interpreter that runs the script need not be the one
+    running veny, so only the last suffix is matched.
+    """
+    project = tmp_path / "proj"
+    project.mkdir()
+    (project / filename).write_bytes(b"")
+    script = project / "s.py"
+    script.write_text("import zzext\n\nprint(zzext)\n")
+
+    with caplog.at_level(logging.ERROR):
+        scan = _scan(script, {})
+
+    assert scan.all_imports == set()
+    assert scan.custom_modules == {"zzext": project / filename}
+    assert caplog.text == ""
+
+
+def test_a_file_that_only_shares_a_stem_is_not_a_compiled_module(
+    tmp_path: Path,
+) -> None:
+    """zzext.txt, zzext.cpython-312.pyc and zzextra.so are none of them the module zzext.
+
+    Concrete bug this catches: matching on the stem alone, or on any file
+    that starts with the name. A data file beside the script would then hide
+    the install of a package with the same name. A tagged .pyc is what
+    __pycache__ holds; beside the script Python does not import it.
+    """
+    project = tmp_path / "proj"
+    project.mkdir()
+    for name in ("zzext.txt", "zzext.cpython-312.pyc", "zzextra.so"):
+        (project / name).write_bytes(b"")
+    script = project / "s.py"
+    script.write_text("import zzext\n\nprint(zzext)\n")
+
+    scan = _scan(script, {})
+
+    assert scan.all_imports == {"zzext"}
+    assert scan.custom_modules == {}
+
+
+def test_a_module_in_the_scripts_folder_is_found_from_inside_a_package(
+    tmp_path: Path,
+) -> None:
+    """A module inside a package can import a module that sits beside the script.
+
+    Behaviour under test: the script's own folder leading the path folders,
+    for every file the scan reaches and not only for the script.
+
+    Concrete bug this catches: looking only beside the importing file. The
+    script's folder is first on sys.path for the whole run, so pkg/mod.py's
+    `import zztop` finds zztop.py beside the script; veny would send the
+    name to PyPI.
+    """
+    project = tmp_path / "proj"
+    (project / "pkg").mkdir(parents=True)
+    (project / "pkg" / "__init__.py").write_text("")
+    (project / "pkg" / "mod.py").write_text("import zztop\n")
+    (project / "zztop.py").write_text("import numpy\n")
+    script = project / "s.py"
+    script.write_text("import pkg.mod\n\nprint(pkg.mod)\n")
+
+    scan = _scan(script, {})
+
+    assert scan.all_imports == {"numpy"}
+    assert scan.custom_modules["zztop"] == project / "zztop.py"
+
+
+@pytest.mark.parametrize("first_wins", ["a_first", "z_first"])
+def test_the_first_path_folder_that_holds_a_module_is_the_one_followed(
+    tmp_path: Path, first_wins: str
+) -> None:
+    """When two path folders hold the same module, veny reads the one Python would import.
+
+    Behaviour under test: that process_import walks sys_path_hints in the
+    order it was given.
+
+    Concrete bug this catches: holding the folders in a set, or sorting
+    them. veny would then read whichever copy the hash order or the alphabet
+    put first, and install that copy's imports instead of the real one's.
+    Both orders are driven, so neither "alphabetical" nor "reverse
+    alphabetical" passes by accident.
+    """
+    for folder, needs in (("a_first", "zzneeds_a"), ("z_first", "zzneeds_z")):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "zzdup.py").write_text(f"import {needs}\n")
+    project = tmp_path / "proj"
+    project.mkdir()
+    script = project / "s.py"
+    script.write_text("import zzdup\n\nprint(zzdup)\n")
+    other = "z_first" if first_wins == "a_first" else "a_first"
+    scan = ImportScan(sys_path_hints=[tmp_path / first_wins, tmp_path / other])
+
+    pipeline.find_imports_in_script(
+        _a_settings(cwd=project, rawlog=True),
+        scan,
+        script,
+        is_stdlib=stdlib_index.for_running_interpreter().__contains__,
+    )
+
+    assert scan.custom_modules["zzdup"] == tmp_path / first_wins / "zzdup.py"
+    assert scan.all_imports == {"zzneeds_a" if first_wins == "a_first" else "zzneeds_z"}
+
+
+def test_an_empty_path_entry_is_the_directory_the_run_was_started_from(
+    tmp_path: Path,
+) -> None:
+    """`sys.path.insert(0, "")` makes modules in the launch directory the user's own.
+
+    Behaviour under test: what the scan does with an empty string a script
+    adds to sys.path.
+
+    Concrete bug this catches: dropping it. Python reads an empty entry as
+    the current directory, so a script kept in one folder and started from
+    another, beside its helpers, imports them; veny would send the helper's
+    name to PyPI without a word. The run's directory comes from Settings.cwd,
+    which differs here from both the script's folder and the process's own.
+    """
+    launch = tmp_path / "launch"
+    launch.mkdir()
+    (launch / "zzcwd.py").write_text("X = 1\n")
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    script = scripts / "s.py"
+    script.write_text('import sys\n\nsys.path.insert(0, "")\nimport zzcwd\n')
+    scan = ImportScan()
+
+    pipeline.find_imports_in_script(
+        _a_settings(cwd=launch, rawlog=True),
+        scan,
+        script,
+        is_stdlib=stdlib_index.for_running_interpreter().__contains__,
+    )
+
+    assert scan.all_imports == set()
+    assert scan.custom_modules == {"zzcwd": launch / "zzcwd.py"}

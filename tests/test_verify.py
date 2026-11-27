@@ -1597,6 +1597,7 @@ def test_the_import_check_does_not_see_the_directory_it_is_run_from(
     )
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("PYTHONPATH", raising=False)
+    monkeypatch.delenv("PYTHONSAFEPATH", raising=False)
 
     imported, output = verify.run_import_check_in_venv(
         sys.executable, [["venytest_only_here"]]

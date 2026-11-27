@@ -1428,27 +1428,32 @@ def test_main_seeds_the_scan_with_this_runs_pythonpath_folders(monkeypatch, tmp_
     """The scan must start from this run's PYTHONPATH folders, resolved in this run's directory.
 
     Behaviour under test: the one call that joins PYTHONPATH to the scan,
-    `ImportScan(sys_path_hints=set(pythonpath_roots(settings, os.environ)))`,
+    `ImportScan(sys_path_hints=pythonpath_roots(settings, os.environ))`,
     with the real pythonpath_roots. Every other test that drives the run
     stubs that function out.
 
     Concrete bugs this catches: a bare `ImportScan()` loses the folders, so a
     module at the top of a PYTHONPATH folder is sent to PyPI as if it were a
-    package; a Settings with the wrong `cwd` resolves the relative entry
+    package; a Settings with the wrong `cwd` resolves the relative entries
     against some other directory and finds nothing; an environment other than
-    the process's own (an empty mapping, say) sees no PYTHONPATH at all.
+    the process's own (an empty mapping, say) sees no PYTHONPATH at all; and
+    wrapping the folders in a set loses their order, so when one module name
+    sits in two of them veny follows either file, differently from run to
+    run, where Python always imports the first.
 
-    Expected value: the entry is relative on purpose. Only this run's working
-    directory turns "pp" into the folder created below.
+    Expected value: the entries are relative on purpose, so only this run's
+    working directory turns them into the folders created below, and they are
+    listed against alphabetical order, so sorting them is caught too.
     """
     workdir = tmp_path / "work"
-    (workdir / "pp").mkdir(parents=True)
+    (workdir / "second").mkdir(parents=True)
+    (workdir / "first").mkdir()
     _drive_main(
         monkeypatch, tmp_path, ["--justprint"], uninstalled=set(), all_imports={"os"}
     )
     monkeypatch.setattr(custom_modules, "pythonpath_roots", _REAL_PYTHONPATH_ROOTS)
     monkeypatch.chdir(workdir)
-    monkeypatch.setenv("PYTHONPATH", "pp")
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(["second", "first"]))
     stubbed_list_packages = pipeline.list_packages
     scans = []
 
@@ -1460,7 +1465,9 @@ def test_main_seeds_the_scan_with_this_runs_pythonpath_folders(monkeypatch, tmp_
 
     cli.main()
 
-    assert [scan.sys_path_hints for scan in scans] == [{(workdir / "pp").resolve()}]
+    assert [scan.sys_path_hints for scan in scans] == [
+        [(workdir / "second").resolve(), (workdir / "first").resolve()]
+    ]
 
 
 def _a_cache_hit(monkeypatch, tmp_path, argv, script_args=()):

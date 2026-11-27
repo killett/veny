@@ -16,6 +16,7 @@ measurements each row comes from.
 
 import ast
 import dataclasses
+import importlib.machinery
 import json
 import os
 import pickle
@@ -35,23 +36,38 @@ SRC = REPO_ROOT / "src"
 # directory veny was started from, first on veny's own sys.path.
 LAUNCHER = "import sys\n\nfrom veny.cli import main\n\nsys.exit(main())\n"
 
+# The suffix this interpreter gives an extension module, for a layout that
+# needs a file Python will take for one. find_spec never loads it, so an empty
+# file is enough.
+EXT_SUFFIX = importlib.machinery.EXTENSION_SUFFIXES[0]
+
 # Appended to a layout's prelude and run by a real interpreter from a file
 # beside the script, so sys.path is what the script itself would see.
+#
+# For a regular module or package the answer is the interpreter's own. For a
+# folder without __init__.py it is the interpreter's answer plus one rule of
+# veny's, stated here because the interpreter does not have it: Python
+# imports ANY directory as a namespace package, so the folder counts only
+# when the import statement reaches for something that sits directly inside
+# it. A bare `import name` reaches for nothing.
 ORACLE = """
 import importlib.util
 import json
 import os
 
 ROOT = os.path.realpath({root!r})
+SUBNAMES = {subnames!r}
 
 
 def _inside(path):
     return os.path.realpath(path).startswith(ROOT + os.sep)
 
 
-def _holds_python(folder):
-    for _, _, files in os.walk(folder):
-        if any(name.endswith(".py") for name in files):
+def _holds_one(folder):
+    for sub in SUBNAMES:
+        if os.path.isfile(os.path.join(folder, sub + ".py")):
+            return True
+        if os.path.isdir(os.path.join(folder, sub)):
             return True
     return False
 
@@ -62,10 +78,8 @@ if spec is None:
 elif spec.origin not in (None, "namespace"):
     found = _inside(spec.origin)
 else:
-    # A folder without __init__.py: Python accepts any directory as a
-    # namespace package, so it only counts when it holds Python files.
     found = any(
-        _inside(folder) and _holds_python(folder)
+        _inside(folder) and _holds_one(folder)
         for folder in spec.submodule_search_locations or []
     )
 print(json.dumps(found))
@@ -94,6 +108,9 @@ class Layout:
             launch directory as a custom-module pickle from an older veny.
         must_not_appear: Files, relative to the root, that only exist if
             something executed a file it had no business executing.
+        must_install: Names veny must list as needing a package. They are
+            imported by the module Python would really import, so listing
+            them shows veny read that module and not a namesake.
     """
 
     files: dict[str, str]
@@ -106,6 +123,7 @@ class Layout:
     pythonpath: tuple[str, ...] = ()
     old_pickle: dict[str, str] = dataclasses.field(default_factory=dict)
     must_not_appear: tuple[str, ...] = ()
+    must_install: tuple[str, ...] = ()
 
 
 def _build(layout: Layout, root: Path) -> Path:
@@ -144,12 +162,37 @@ def _environment(layout: Layout, root: Path, *extra_pythonpath: Path) -> dict[st
     return env
 
 
+def _reached_inside(statement: str, name: str) -> list[str]:
+    """The names an import statement reaches for directly inside `name`.
+
+    `from name import a, b` gives a and b; `import name.a.b` and
+    `from name.a import b` give a; a bare `import name` gives nothing.
+    """
+    reached: set[str] = set()
+    for node in ast.walk(ast.parse(statement)):
+        if isinstance(node, ast.Import):
+            dotted = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            dotted = [f"{node.module}.{alias.name}" for alias in node.names]
+        else:
+            continue
+        for parts in (item.split(".") for item in dotted):
+            if parts[0] == name and len(parts) > 1:
+                reached.add(parts[1])
+    return sorted(reached)
+
+
 def _python_finds_it(layout: Layout, root: Path, script: Path) -> bool:
     """Ask a real interpreter whether it finds the name inside the layout."""
     oracle = script.parent / "veny_test_oracle.py"
     lines = [line.replace("{root}", os.fspath(root)) for line in layout.prelude]
     oracle.write_text(
-        "\n".join(lines) + ORACLE.format(root=os.fspath(root), name=layout.name)
+        "\n".join(lines)
+        + ORACLE.format(
+            root=os.fspath(root),
+            name=layout.name,
+            subnames=_reached_inside(layout.statement, layout.name),
+        )
     )
     try:
         result = subprocess.run(
@@ -166,13 +209,13 @@ def _python_finds_it(layout: Layout, root: Path, script: Path) -> bool:
     return bool(json.loads(result.stdout))
 
 
-def _veny_skips_the_install(
+def _veny_would_install(
     layout: Layout, root: Path, script: Path, home: Path, how: str
-) -> tuple[bool, str]:
-    """Run veny for real and report whether it would install nothing for the name.
+) -> tuple[list[str], str]:
+    """Run veny for real and report which names it would install a package for.
 
     Returns:
-        The verdict, and veny's output for the assertion message.
+        The names, and veny's output for the assertion message.
     """
     if how == "command":
         launcher = home / "bin" / "veny"
@@ -200,7 +243,7 @@ def _veny_skips_the_install(
     output = result.stdout + result.stderr
     match = re.search(r"Uninstalled imports: (\[.*\])", output)
     assert match is not None, output
-    return layout.name not in ast.literal_eval(match.group(1)), output
+    return ast.literal_eval(match.group(1)), output
 
 
 BESIDE_THE_SCRIPT = Layout(
@@ -320,6 +363,57 @@ LAUNCH_DIRECTORY_FILE_NAMED_JSON = Layout(
     launch_dir="launch",
     must_not_appear=("launch/JSON_EXECUTED.txt",),
 )
+FILE_STARTED_ELSEWHERE = dataclasses.replace(BESIDE_THE_SCRIPT, launch_dir="elsewhere")
+COMPILED_MODULE_BESIDE_THE_SCRIPT = Layout(
+    files={f"proj/zzext{EXT_SUFFIX}": ""},
+    script="proj/run.py",
+    statement="import zzext",
+    name="zzext",
+    python_finds_it=True,
+    launch_dir="proj",
+)
+EMPTY_ENTRY_MEANS_THE_LAUNCH_DIRECTORY = Layout(
+    files={"launch/zzcwd.py": "X = 1\n"},
+    script="scripts/run.py",
+    prelude=("import sys", 'sys.path.insert(0, "")'),
+    statement="import zzcwd",
+    name="zzcwd",
+    python_finds_it=True,
+    launch_dir="launch",
+)
+REGULAR_PACKAGE_BEATS_A_BARE_FOLDER = Layout(
+    files={
+        "pp/zzreg/__init__.py": "import zzregdep\n",
+        "proj/zzreg/local.py": "X = 1\n",
+    },
+    script="proj/run.py",
+    statement="import zzreg",
+    name="zzreg",
+    python_finds_it=True,
+    launch_dir="proj",
+    pythonpath=("pp",),
+    must_install=("zzregdep",),
+)
+CHECKOUT_NAMED_LIKE_A_PACKAGE = Layout(
+    files={"proj/zzclone/src/zzclone/core.py": "X = 1\n"},
+    script="proj/run.py",
+    statement="import zzclone",
+    name="zzclone",
+    python_finds_it=False,
+    launch_dir="proj",
+)
+BARE_FOLDER_BESIDE_A_MODULE_INSIDE_A_PACKAGE = Layout(
+    files={
+        "proj/pkg/__init__.py": "",
+        "proj/pkg/mod.py": "from zzsibdir import x\n",
+        "proj/pkg/zzsibdir/x.py": "X = 1\n",
+    },
+    script="proj/run.py",
+    statement="import pkg.mod",
+    name="zzsibdir",
+    python_finds_it=False,
+    launch_dir="proj",
+)
 SIBLING_INSIDE_A_PACKAGE = Layout(
     files={
         "proj/pkg/__init__.py": "",
@@ -332,11 +426,6 @@ SIBLING_INSIDE_A_PACKAGE = Layout(
     python_finds_it=False,
     launch_dir="proj",
 )
-
-
-def _not_yet(task: str) -> pytest.MarkDecorator:
-    """Mark a row that today's veny gets wrong and a named task fixes."""
-    return pytest.mark.xfail(strict=True, reason=f"fixed by {task}")
 
 
 CASES = [
@@ -392,12 +481,31 @@ CASES = [
         "command",
         id="row7-json-py",
     ),
+    pytest.param(FILE_STARTED_ELSEWHERE, "command", id="file-started-elsewhere"),
+    pytest.param(
+        COMPILED_MODULE_BESIDE_THE_SCRIPT, "command", id="compiled-module-beside-script"
+    ),
+    pytest.param(
+        EMPTY_ENTRY_MEANS_THE_LAUNCH_DIRECTORY, "command", id="empty-path-entry"
+    ),
+    pytest.param(
+        REGULAR_PACKAGE_BEATS_A_BARE_FOLDER, "command", id="regular-beats-bare-folder"
+    ),
+    pytest.param(
+        CHECKOUT_NAMED_LIKE_A_PACKAGE, "command", id="checkout-named-like-a-package"
+    ),
+    pytest.param(
+        BARE_FOLDER_BESIDE_A_MODULE_INSIDE_A_PACKAGE,
+        "command",
+        id="bare-folder-inside-a-package",
+    ),
     pytest.param(
         SIBLING_INSIDE_A_PACKAGE,
         "command",
         id="row8-sibling-inside-a-package",
         marks=pytest.mark.xfail(
             strict=True,
+            raises=AssertionError,
             reason="not fixed: the design's 'Not fixed here' item 1",
         ),
     ),
@@ -424,7 +532,10 @@ def test_veny_skips_an_install_only_for_a_name_python_finds_in_the_layout(
 
     Expected values: `python_finds_it` is pinned by hand per layout and then
     checked against importlib.util.find_spec in a real interpreter, so the
-    expectation never comes from veny's own code.
+    expectation never comes from veny's own code. One rule on top of the
+    interpreter's answer is the test's own and is stated beside ORACLE: a
+    folder without __init__.py counts only when the statement reaches for
+    something directly inside it.
     """
     root = tmp_path / "layout"
     script = _build(layout, root)
@@ -432,10 +543,12 @@ def test_veny_skips_an_install_only_for_a_name_python_finds_in_the_layout(
     python_finds_it = _python_finds_it(layout, root, script)
     assert python_finds_it is layout.python_finds_it
 
-    skipped, output = _veny_skips_the_install(
+    would_install, output = _veny_would_install(
         layout, root, script, tmp_path / "home", how
     )
 
-    assert skipped is python_finds_it, output
+    assert (layout.name not in would_install) is python_finds_it, output
+    for name in layout.must_install:
+        assert name in would_install, output
     for relative in layout.must_not_appear:
         assert not (root / relative).exists(), f"{relative} was executed\n{output}"

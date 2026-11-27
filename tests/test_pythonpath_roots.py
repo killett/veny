@@ -51,15 +51,25 @@ def test_folders_come_back_in_order_and_once_each(tmp_path: Path) -> None:
     """
     first = tmp_path / "first"
     second = tmp_path / "second"
-    first.mkdir()
-    second.mkdir()
+    third = tmp_path / "third"
+    for folder in (first, second, third):
+        folder.mkdir()
     (tmp_path / "a_file").write_text("")
     value = os.pathsep.join(
         os.fspath(entry)
-        for entry in (second, first, tmp_path / "missing", second, tmp_path / "a_file")
+        for entry in (
+            second,
+            third,
+            first,
+            tmp_path / "missing",
+            second,
+            tmp_path / "a_file",
+        )
     )
 
-    assert _roots(tmp_path / "elsewhere", value) == [second, first]
+    # Three folders in an order that is neither alphabetical nor its reverse:
+    # with two, a set would come back in this order half the time.
+    assert _roots(tmp_path / "elsewhere", value) == [second, third, first]
 
 
 def test_a_relative_entry_is_resolved_against_the_runs_directory(
@@ -157,3 +167,34 @@ def test_venys_own_sys_path_is_not_consulted(
     monkeypatch.setattr(sys, "path", [os.fspath(on_sys_path), *sys.path])
 
     assert _roots(tmp_path, None) == []
+
+
+def test_an_entry_that_cannot_be_resolved_is_skipped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A PYTHONPATH entry that is a symlink loop is left out, and the rest still count.
+
+    Behaviour under test: what pythonpath_roots does when resolving an entry
+    raises.
+
+    Concrete bug this catches: letting the error out. Before Python 3.13,
+    Path.resolve() raises RuntimeError on a symlink loop. Nothing above this
+    function catches it, so one bad entry in a shell profile would end every
+    veny run with a traceback, where Python itself just ignores the entry.
+
+    The error is injected because this interpreter may be 3.13 or later,
+    where a real loop no longer raises.
+    """
+    good = tmp_path / "good"
+    good.mkdir()
+    real_resolve = Path.resolve
+
+    def resolve(self: Path, *args: object, **kwargs: object) -> Path:
+        if self.name == "loop":
+            raise RuntimeError(f"Symlink loop from {self}")
+        return real_resolve(self, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Path, "resolve", resolve)
+    value = os.pathsep.join([os.fspath(tmp_path / "loop"), os.fspath(good)])
+
+    assert _roots(tmp_path, value) == [good]

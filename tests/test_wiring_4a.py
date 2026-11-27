@@ -229,7 +229,7 @@ def test_the_run_hands_list_packages_the_scan_it_seeded(monkeypatch, tmp_path):
     assert len(seen) == 1
     call = seen[0]
     # The seeded scan, not a fresh one: the PYTHONPATH folder is in it.
-    assert call["scan"].sys_path_hints == {tmp_path / "seeded_folder"}
+    assert call["scan"].sys_path_hints == [tmp_path / "seeded_folder"]
     assert call["aliases"] is indexes[0]
     assert call["args"].no_cache is True
     # The predicate is bound to this run's stdlib index, which was resolved

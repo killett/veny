@@ -116,7 +116,7 @@ def find_imports_in_script(
 
     The scan is mutated in place rather than returned: analysis/scan.py only
     ever calls .add / .append / `d[k] = v` on it and never rebinds a field,
-    and it walks the script's local modules relying on all seven fields
+    and it walks the script's local modules relying on all eight fields
     accumulating across that walk.
 
     Seeding is why the scan is passed in rather than built here. `run` puts
@@ -823,7 +823,7 @@ def run(
     # The folders, beyond the script's own, whose top level Python will search
     # for this script. They join whatever folders the script adds itself.
     scan = ImportScan(
-        sys_path_hints=set(custom_modules.pythonpath_roots(settings, os.environ))
+        sys_path_hints=custom_modules.pythonpath_roots(settings, os.environ)
     )
 
     start_list_packages_time = dt.datetime.now()

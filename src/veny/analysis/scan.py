@@ -43,7 +43,7 @@ def _analyze_module(
             - settings.rawlog:        Whether to suppress veny's own commentary.
         scan:             ImportScan accumulating what this run has discovered. Contains:
             - scan.custom_modules:    Dictionary mapping custom module names to their file paths.
-            - scan.sys_path_hints:    Set of Path objects representing directories to add to sys.path.
+            - scan.sys_path_hints:    The folders whose top level is searched for local modules, in order.
         module_path:      Path to the module file to analyze.
         modules_info:     Dictionary mapping module keys to ModuleInfo objects.
         do_sys_path_scan: Whether to scan for sys.path mutations in this module.
@@ -81,23 +81,26 @@ def _analyze_module(
             # imports it cannot resolve, this says veny's picture of the
             # script is incomplete, which is not commentary.
             logging.warning(
-                "Cannot read the folder added to sys.path at %s:%d (%s). A "
-                "module in that folder will not be recognised as your own.",
+                "Cannot tell what %s:%d adds to sys.path (%s). A module that "
+                "Python finds only through that line will not be recognised "
+                "as your own.",
                 module_path,
                 lineno,
                 source,
             )
         base_dir = module_path.parent
-        for p in spv.paths:
-            if not p:
-                continue
-            P = (
-                (base_dir / p).expanduser().resolve()
-                if not os.path.isabs(p)
-                else Path(p).expanduser().resolve()
-            )
-            if ek.safe_is_dir(P):
-                scan.sys_path_hints.add(P)
+        # Sorted so that every run searches these folders in the same order.
+        # The order the statements run in is not modelled.
+        for p in sorted(spv.paths):
+            if p == "":
+                # An empty entry is the directory the script is started from.
+                P = settings.cwd
+            elif os.path.isabs(p):
+                P = Path(p).expanduser().resolve()
+            else:
+                P = (base_dir / p).expanduser().resolve()
+            if ek.safe_is_dir(P) and P not in scan.sys_path_hints:
+                scan.sys_path_hints.append(P)
 
     module_info = collector.module_info
     module_info.base_classes = collector.base_classes
@@ -112,11 +115,12 @@ def _module_file(path: Path) -> Path | None:
         path: A local module's file, or a local package's directory.
 
     Returns:
-        The file itself, a package directory's __init__.py, or None when
-        path is neither.
+        The source file itself, a package directory's __init__.py, or None
+        when path is neither: a folder without __init__.py and a compiled
+        module are the user's own but have nothing for the scan to read.
     """
     if ek.safe_is_file(path):
-        return path
+        return path if path.suffix in ek.PYTHON_EXTENSIONS else None
     init_py = path / "__init__.py"
     if ek.safe_is_dir(path) and ek.safe_is_file(init_py):
         return init_py
@@ -287,6 +291,11 @@ def find_imports_in_script(
     if not ek.is_python_script(first_path) or not ek.compile_code(first_path):
         logging.error(f"Skipping invalid Python script: {first_path}")
         return scan
+    # The script's own folder is the first place Python looks, for every
+    # module the script reaches, so it leads the path folders.
+    script_dir = first_path.parent.resolve()
+    if script_dir not in scan.sys_path_hints:
+        scan.sys_path_hints.insert(0, script_dir)
     processed_paths: set[Path] = set()
     modules_info: dict[str, ModuleInfo] = {}
     modules_to_process: collections.deque[Path] = collections.deque([first_path])
@@ -378,10 +387,11 @@ def find_imports_in_script(
                 # It's a known local module that we haven't processed yet
                 module_file_path = ek.ensure_path(scan.custom_modules[import_name])
                 module_file = _module_file(module_file_path)
-                if module_file is None and ek.safe_is_dir(module_file_path):
-                    # A folder without __init__.py: recognised as the user's,
-                    # but there is no single file to analyze, and its modules
-                    # are deliberately not scanned (see process_import).
+                if module_file is None and ek.safe_exists(module_file_path):
+                    # A folder without __init__.py or a compiled module:
+                    # recognised as the user's, with nothing for the scan to
+                    # read. A bare folder's modules are deliberately not
+                    # scanned (see process_import).
                     continue
                 if module_file is None:
                     logging.error(

@@ -76,7 +76,12 @@ def pythonpath_roots(settings: Settings, environ: Mapping[str, str]) -> list[Pat
         return []  # Unset and empty both mean "nothing", as they do to Python.
     roots: list[Path] = []
     for entry in value.split(os.pathsep):
-        root = (settings.cwd / entry).resolve()
+        try:
+            root = (settings.cwd / entry).resolve()
+        except (OSError, RuntimeError):
+            # A symlink loop, before Python 3.13. Python ignores a path entry
+            # it cannot use, and one bad entry must not end every run.
+            continue
         if root in roots or not ek.safe_is_dir(root):
             continue
         if is_standard_path(settings, root):

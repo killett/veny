@@ -689,6 +689,7 @@ def test_the_interpreter_probe_does_not_run_a_file_from_the_current_directory(
     """
     (tmp_path / "json.py").write_text("open('EXECUTED.txt', 'w').write('x')\n")
     monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("PYTHONSAFEPATH", raising=False)
 
     tag, _ = alias_index.probe_interpreter(sys.executable)
 

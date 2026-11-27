@@ -76,19 +76,54 @@ def test_extend_plus_equals_and_an_unreadable_assignment_are_recorded() -> None:
 
 
 def test_statements_that_add_no_unknown_folder_are_not_recorded() -> None:
-    """A readable list, an empty string and a removal are none of them unreadable.
+    """Readable statements, a removal, and look-alikes on other objects are not unreadable.
 
-    Concrete bug this catches: treating "not added to paths" as "could not
-    be read". `sys.path.insert(0, "")` evaluates fine and has always been
-    skipped; `sys.path.remove(...)` adds nothing. A warning on either would
-    be noise, and noise is what teaches a user to ignore the real one.
+    Concrete bugs this catches: treating "not a folder veny keeps" as "could
+    not be read" -- `sys.path.insert(0, "")` evaluates fine, to the launch
+    directory, and `sys.path.remove(...)` adds nothing; and dropping the
+    check that the object is sys.path at all, which would warn on every
+    `total += 1`, `self.path.append(item)` and `os.path.extend(...)` in the
+    user's code. A warning on any of these is noise, and noise is what
+    teaches a user to ignore the real one.
     """
     visitor = _visit(
+        "import os\n"
         "import sys\n"
         'sys.path = ["/opt/a", "/opt/b"]\n'
         'sys.path.insert(0, "")\n'
         'sys.path.remove("/opt/a")\n'
+        "total = 0\n"
+        "total += 1\n"
+        "class Walker:\n"
+        "    def step(self, item):\n"
+        "        self.path.append(item)\n"
+        "        self.path += [item]\n"
+        'os.path.extend(["/opt/c"])\n'
+        "paths = {}\n"
+        'paths[0:0] = ["/opt/d"]\n'
     )
 
-    assert visitor.paths == {"/opt/a", "/opt/b"}
+    assert visitor.paths == {"/opt/a", "/opt/b", ""}
     assert visitor.unreadable == []
+
+
+def test_slice_assignment_and_addsitedir_are_recorded() -> None:
+    """The two remaining ways to add a folder are reported like `extend` and `+=`.
+
+    Concrete bug this catches: silence. `sys.path[0:0] = [...]` and
+    `site.addsitedir(...)` both put a folder on the path that veny does not
+    read, so a module found only there is sent to PyPI; without a warning
+    nothing connects that to the line that caused it.
+    """
+    visitor = _visit(
+        "import site\n"
+        "import sys\n"
+        'sys.path[0:0] = ["/opt/a"]\n'
+        'site.addsitedir("/opt/b")\n'
+    )
+
+    assert visitor.paths == set()
+    assert visitor.unreadable == [
+        (3, "sys.path[0:0] = ['/opt/a']"),
+        (4, "site.addsitedir('/opt/b')"),
+    ]

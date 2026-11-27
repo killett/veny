@@ -41,10 +41,14 @@ alias veny="python3 ~/veny.py"
 then refresh the current shell's command lookup with `hash -r` (bash) or
 `rehash` (zsh), or just open a new terminal.
 
-Those versions also left `.veny_custom_modules_*.pkl` files in the directories
-they were run from. From 0.2.5 veny never reads them, and they are safe to
-delete. In 0.2.4 and earlier a leftover file could make veny skip installing a
-package, so delete them before the first run of those versions.
+### Upgrading from 0.2.4 or earlier
+
+Versions through 0.2.4, and the alias-installed script before them, left
+`.veny_custom_modules_*.pkl` files in the directories they were run from. From
+0.2.5 veny never reads them, and they are safe to delete.
+
+`--rc`, which refreshed that cache, went with it: a command line that still
+passes `--rc` exits with status 2.
 
 ### Working on veny itself
 
