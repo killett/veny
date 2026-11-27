@@ -2,6 +2,8 @@
 
 Import names are normalized to their top-level component before anything
 classifies them, so a dotted name never reaches the stdlib check verbatim.
+A relative import is the exception: it is resolved against the importing
+file and recorded as the module key of the file it reads, never as a name.
 """
 
 import ast
@@ -191,6 +193,21 @@ def _relative_target(importing_file: Path, level: int, name: str) -> Path | None
     return module if ek.safe_is_file(module) else None
 
 
+def _attribute_of(value: str, attr: str) -> str:
+    """Name an attribute of something the collector has already named.
+
+    Args:
+        value: A dotted name; or a relative import's module key followed by
+            the call graph's separator, which names the module itself.
+        attr: The attribute.
+
+    Returns:
+        `value.attr`; for a module named by its key, `key::attr`, which is
+        the form the call graph splits into a module and a function.
+    """
+    return f"{value}{attr}" if value.endswith(_SEP) else f"{value}.{attr}"
+
+
 def process_import(
     scan: ImportScan,
     module_name: str,
@@ -369,25 +386,93 @@ class ImportFunctionCollector(ast.NodeVisitor):
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
         """Visit an import from statement and add the imported module to the module's list of imports."""
         module = node.module or ""
-        # Extract the top-level package
-        top_level_package = module.split(".")[0] if module else ""
+        if node.level:
+            self._visit_relative_import(node, module)
+            self.generic_visit(node)
+            return
+        # An absolute import always names a module. Extract the top-level
+        # package.
+        top_level_package = module.split(".")[0]
         for alias in node.names:
-            full_name = f"{module}.{alias.name}" if module else alias.name
+            full_name = f"{module}.{alias.name}"
             name = alias.asname or alias.name
             self.aliases[name] = full_name
-            # `from . import x` has no module, so no top-level package: it
-            # names the script's own package, never a distribution.
-            if not top_level_package:
-                continue
             if alias.name != "*":
                 self._note_submodule(full_name)
-            if self.current_function:
-                self.module_info.functions[
-                    self.current_function
-                ].imports_in_function.add(top_level_package)
-            else:
-                self.module_info.top_level_imports.add(top_level_package)
+            self._record_import(top_level_package)
         self.generic_visit(node)
+
+    def _record_import(self, name: str) -> None:
+        """Record an import for the current function, or for the top level.
+
+        Args:
+            name: A top-level import name, or the module key of a relative
+                import's target.
+        """
+        if self.current_function:
+            self.module_info.functions[self.current_function].imports_in_function.add(
+                name
+            )
+        else:
+            self.module_info.top_level_imports.add(name)
+
+    def _relative_key(self, level: int, name: str) -> str | None:
+        """Resolve one relative name and note what the scan must read for it.
+
+        Args:
+            level: The number of leading dots in the import statement.
+            name: The first name after the dots.
+
+        Returns:
+            The target's module key, which is the resolved path of the
+            module's file or of the package's __init__.py; None when the
+            target has no source to read.
+        """
+        target = _relative_target(self.file_path, level, name)
+        if target is None:
+            return None
+        module_file = target / "__init__.py" if ek.safe_is_dir(target) else target
+        key = os.fspath(module_file.resolve())
+        self.scan.relative_targets[key] = target
+        return key
+
+    def _visit_relative_import(self, node: ast.ImportFrom, module: str) -> None:
+        """Record a relative import under the file it resolves to.
+
+        A relative import names code in the importing file's own package. It
+        is resolved here, against this file, and recorded as its target's
+        module key and not as a name: a key cannot be taken for a top-level
+        import, and is never looked up on PyPI. A target with no source to
+        read (a compiled module, a folder without __init__.py, an attribute
+        of the package) is recorded nowhere, because there is nothing to
+        read and nothing to install.
+
+        Each name the statement binds is tied to that key, so that a call
+        through the name is followed into the target.
+
+        Args:
+            node: The statement; its level is one or more.
+            module: The dotted name after the dots, empty for
+                `from . import x`.
+        """
+        if module:
+            # `from .x import a, b` and `from .x.y import a` both read x.
+            first, _, rest = module.partition(".")
+            key = self._relative_key(node.level, first)
+            if key is None:
+                return
+            for alias in node.names:
+                tail = f"{rest}.{alias.name}" if rest else alias.name
+                self.aliases[alias.asname or alias.name] = f"{key}{_SEP}{tail}"
+            self._record_import(key)
+            return
+        # `from . import a, b`: each name may be a module of its own.
+        for alias in node.names:
+            key = self._relative_key(node.level, alias.name)
+            if key is None:
+                continue
+            self.aliases[alias.asname or alias.name] = f"{key}{_SEP}"
+            self._record_import(key)
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         """Visit a function definition and add it to the module's list of functions."""
@@ -635,7 +720,7 @@ class ImportFunctionCollector(ast.NodeVisitor):
                 return self.aliases.get(node.id, node.id)
         elif isinstance(node, ast.Attribute):  # Handle attribute access
             value = self.get_full_name(node.value)
-            return f"{value}.{node.attr}" if value else node.attr
+            return _attribute_of(value, node.attr) if value else node.attr
         elif isinstance(node, ast.Call):  # Handle super() calls
             func_name = self.get_full_name(node.func)
             return func_name
@@ -650,7 +735,7 @@ class ImportFunctionCollector(ast.NodeVisitor):
             return self.aliases.get(node.id, node.id)
         if isinstance(node, ast.Attribute):
             base = self._type_name(node.value)
-            return f"{base}.{node.attr}" if base else node.attr
+            return _attribute_of(base, node.attr) if base else node.attr
         return None
 
     def visit_AnnAssign(self, node: ast.AnnAssign) -> None:

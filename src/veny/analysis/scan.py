@@ -43,6 +43,7 @@ def _analyze_module(
             - settings.rawlog:        Whether to suppress veny's own commentary.
         scan:             ImportScan accumulating what this run has discovered. Contains:
             - scan.custom_modules:    Dictionary mapping custom module names to their file paths.
+            - scan.relative_targets:  What each relative import the module makes resolves to.
             - scan.sys_path_hints:    The folders whose top level is searched for local modules, in order.
         module_path:      Path to the module file to analyze.
         modules_info:     Dictionary mapping module keys to ModuleInfo objects.
@@ -145,13 +146,19 @@ def _enqueue_top_level_imports(
         if is_stdlib(import_name):
             scan.seen_stdlib_imports.add(import_name)
             continue  # Skip standard modules
-        resolved = process_import(scan, import_name, module_path, is_stdlib=is_stdlib)
-        if not resolved:
-            scan.all_imports.add(import_name)
-            continue
-        possible_module_file_path = scan.custom_modules.get(import_name)
+        # A relative import was resolved where it was read and is recorded as
+        # its target's module key. Only a name is looked up.
+        possible_module_file_path = scan.relative_targets.get(import_name)
         if possible_module_file_path is None:
-            continue
+            resolved = process_import(
+                scan, import_name, module_path, is_stdlib=is_stdlib
+            )
+            if not resolved:
+                scan.all_imports.add(import_name)
+                continue
+            possible_module_file_path = scan.custom_modules.get(import_name)
+            if possible_module_file_path is None:
+                continue
         actual_module_file_path = ek.ensure_path(possible_module_file_path)
         if _module_file(actual_module_file_path) is not None:
             if (
@@ -382,10 +389,15 @@ def find_imports_in_script(
             if import_name in processed_used_imports:
                 continue
             processed_used_imports.add(import_name)
-            process_import(scan, import_name, first_path, is_stdlib=is_stdlib)
-            if import_name in scan.custom_modules:
+            # A relative import reached from a called function: its key says
+            # what to read. Only a name is looked up.
+            local_path = scan.relative_targets.get(import_name)
+            if local_path is None:
+                process_import(scan, import_name, first_path, is_stdlib=is_stdlib)
+                local_path = scan.custom_modules.get(import_name)
+            if local_path is not None:
                 # It's a known local module that we haven't processed yet
-                module_file_path = ek.ensure_path(scan.custom_modules[import_name])
+                module_file_path = ek.ensure_path(local_path)
                 module_file = _module_file(module_file_path)
                 if module_file is None and ek.safe_exists(module_file_path):
                     # A folder without __init__.py or a compiled module:

@@ -22,7 +22,12 @@ class FunctionInfo:
 
 
 class ModuleInfo:
-    """Class to hold information about a module."""
+    """Class to hold information about a module.
+
+    An import is recorded as its top-level name. A relative import is
+    recorded as the module key of the file it resolves to, here and in
+    FunctionInfo.imports_in_function alike.
+    """
 
     def __init__(self, module_name: str) -> None:
         """Initialize the module information."""
@@ -90,7 +95,13 @@ def build_call_graph(
                                         f"{called_module}{_SEP}{base}.{meth}"
                                     )
                                 else:
-                                    if "." in base:
+                                    if _SEP in base:
+                                        # Named through a relative import, so
+                                        # it already starts with its module's
+                                        # key. A key is a path and holds
+                                        # dots; it must not be split on one.
+                                        called_full_name = f"{base}.{meth}"
+                                    elif "." in base:
                                         base_mod, base_sym = base.split(".", 1)
                                         called_full_name = f"{_resolve(base_mod, alias_to_key)}{_SEP}{base_sym}.{meth}"
                                     else:

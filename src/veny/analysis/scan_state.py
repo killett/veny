@@ -13,7 +13,9 @@ class ImportScan:
 
     Attributes:
         all_imports:           Import names the reachable code actually uses.
-        custom_modules:        Local module name to the file that provides it.
+        custom_modules:        Top-level import name to the user's own file or
+                               folder that provides it. A relative import
+                               is never entered here.
         loaded_custom_modules: Names resolved to a local module.
         samedir_files:         Local files found beside the script.
         subfolders:            Package subfolders found under the script.
@@ -25,6 +27,10 @@ class ImportScan:
                                directly inside it (`from a import b` and
                                `import a.b` both record b under a).
         seen_stdlib_imports:   Standard-library names skipped during the scan.
+        relative_targets:      What each resolved relative import reads: the
+                               target's module key (the resolved path of
+                               its file, or of its __init__.py) to the
+                               file or package folder the scan queues.
     """
 
     all_imports: set[str] = field(default_factory=set)
@@ -35,3 +41,4 @@ class ImportScan:
     sys_path_hints: list[Path] = field(default_factory=list)
     submodule_names: dict[str, set[str]] = field(default_factory=dict)
     seen_stdlib_imports: set[str] = field(default_factory=set)
+    relative_targets: dict[str, Path] = field(default_factory=dict)

@@ -662,7 +662,6 @@ CASES = [
         RELATIVE_COMPILED_SIBLING,
         "command",
         id="relative-compiled-sibling",
-        marks=_not_yet("Task 3"),
     ),
 ]
 
@@ -714,31 +713,26 @@ RUN_CASES = [
         RELATIVE_BARE_FOLDER,
         None,
         id="relative-bare-folder",
-        marks=_not_yet("Task 3"),
     ),
     pytest.param(
         RELATIVE_TWO_DOTS,
         "zzupdep",
         id="relative-two-dots",
-        marks=_not_yet("Task 3"),
     ),
     pytest.param(
         RELATIVE_NAME_IS_NOT_A_TOP_LEVEL_ONE,
         "zzdist",
         id="relative-name-is-not-a-top-level-one",
-        marks=_not_yet("Task 3"),
     ),
     pytest.param(
         RELATIVE_SUB_PACKAGE,
         "zzsubdep",
         id="relative-sub-package",
-        marks=_not_yet("Task 3"),
     ),
     pytest.param(
         RELATIVE_IMPORT_IN_A_CALLED_FUNCTION,
         "zzlazydep",
         id="relative-import-in-a-called-function",
-        marks=_not_yet("Task 3"),
     ),
     pytest.param(
         SCRIPT_FOLDER_BEATS_A_HELPERS_SIBLING,
