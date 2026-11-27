@@ -1,7 +1,8 @@
 # Relative imports by Python's rules — design
 
-**Status:** draft 2026-11-26, not yet approved. One decision is left to the
-owner; see "Decision for the owner" at the end.
+**Status:** approved by the owner on 2026-11-27, as drafted on 2026-11-26.
+The one decision the draft left open went the way it recommended; see "The
+owner's decision" at the end.
 **Scope:** how the scanner treats `from .x import y` and its relatives, and
 where it looks for an absolute import. This is ruling 5 of
 `2026-11-26-local-module-rules-design.md` ("item 10 is fixed the full way"),
@@ -161,7 +162,7 @@ must be split on the call graph's own separator, not on the first dot.
    nothing; the run fails in Python either way.
 4. Items 11 to 16 of the first design stand. Its items 1 and 10 close.
 
-## Decision for the owner
+## The owner's decision
 
 **A dotted absolute import is not followed into a sub-package.** Found while
 measuring; it is on `main` too and is in no earlier list. With
@@ -169,6 +170,8 @@ measuring; it is on `main` too and is in no earlier list. With
 gets nothing installed: only `pkg/__init__.py` and the modules directly in
 `pkg/` are read. Python needs `zzdeep` (measured). The script dies at that
 import after veny reports success.
+
+The draft put two options to the owner:
 
 - **Record it** (recommended). It is about how far an import is followed,
   not about telling relative from absolute, and it would also want item 2
@@ -178,3 +181,8 @@ import after veny reports success.
   import, relative and absolute, which closes items 1 and 2 above as well.
   That is roughly a second piece of work the size of this one, on a branch
   that is already waiting to merge.
+
+**Decided 2026-11-27: record it.** The owner approved the draft as written
+and named neither option, so the recommended one stands. The gap is a
+deferred item in `PROGRESS.md` ("A dotted import is followed to its first
+component only"), with this measurement, and is not touched by this work.

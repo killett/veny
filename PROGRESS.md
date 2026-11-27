@@ -44,13 +44,11 @@ gotchas ledger.
   | **4b** `docs/superpowers/plans/2026-08-21-last-used-persistence.md` (executed, complete on branch `last-used-persistence`) | The `LastUsed` persistence change (design amendment 9), which breaks the `ek.Options` coupling and deletes `run_options.py`, the `cli.Options` re-export, `pathlibcutoff` and its two readers, and the test references in both spellings. Also deletes `json_types.py` and the pickle `PATHLIB_CUTOFF`, and stops `find_match_dir_in_cache` mutating the `argparse.Namespace` (user rulings, 2026-08-21). |
   | **4c** `docs/superpowers/plans/2026-08-23-behaviour-changes-4c.md` (executed, complete on branch `behaviour-changes-4c`) | The remaining behaviour changes: the in-virtualenv guard (USER RULING 2026-08-20), `--feeling-lucky`'s missing signal normalization, latent defects 1 and 3, and the residual dead arguments. |
 
-**Next action:** **the owner reviews the draft design for the relative-import
-fix**, `docs/superpowers/specs/2026-11-26-relative-imports-design.md`
-(drafted 2026-11-26, not approved), and rules on the one decision at its
-end: whether following a dotted absolute import into a sub-package is fixed
-on this branch or recorded. Then mark the design approved, write its plan
-with the writing-plans skill, and execute it on branch `local-module-rules`
-(owner's ruling, 2026-11-26: "do 2", the full fix). The draft carries its
+**Next action:** **write the plan for the relative-import fix**, with the
+writing-plans skill, from the approved design
+`docs/superpowers/specs/2026-11-26-relative-imports-design.md` (approved by
+the owner 2026-11-27), then execute it on branch `local-module-rules`
+(owner's ruling, 2026-11-26: "do 2", the full fix). The design carries its
 own measurements and a prototype result; the facts it started from are in
 `docs/superpowers/specs/2026-11-26-local-module-rules-design.md`, under "The
 follow-up the owner chose". The branch must not be merged before this lands.
@@ -150,11 +148,13 @@ commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
   scanner, which also closes row 8. That is new work: its own design doc and
   plan, on this branch. The design doc's "The follow-up the owner chose"
   holds the starting facts and the tests to write first.
-- **Draft design for that fix:**
-  `docs/superpowers/specs/2026-11-26-relative-imports-design.md` (2026-11-26,
-  awaiting the owner's review). Measured for it: `main` gives the same wrong
-  answer as the branch on the regression's layout, so it is a regression
-  against the branch's own commit `7bd9e10`, not against 0.2.4.
+- **Design for that fix:**
+  `docs/superpowers/specs/2026-11-26-relative-imports-design.md` (drafted
+  2026-11-26, approved by the owner 2026-11-27). Measured for it: `main`
+  gives the same wrong answer as the branch on the regression's layout, so
+  it is a regression against the branch's own commit `7bd9e10`, not against
+  0.2.4. The one decision it left open, a dotted absolute import into a
+  sub-package, went to "record it": see Deferred items.
 - Scratch from the finished plan's run (ledger, briefs, reviews) is in the
   gitignored `.superpowers/sdd/2026-11-26-local-module-rules/`. It belongs to
   that plan; a new plan gets its own folder.
@@ -2511,6 +2511,18 @@ wiring rationale and for two Minors deliberately left unfixed.
   behaviour change.
 
 ## Deferred items
+
+- **A dotted import is followed to its first component only** (measured
+  2026-11-26, recorded 2026-11-27 by the owner's approval of
+  `docs/superpowers/specs/2026-11-26-relative-imports-design.md`). With
+  `pkg/__init__.py`, `pkg/sub/__init__.py` and `pkg/sub/mod.py` importing
+  `zzdeep`, a script that says `import pkg.sub.mod` gets nothing installed:
+  the scanner reads `pkg/__init__.py` and the modules directly in `pkg/`,
+  never `pkg/sub/`. Python needs `zzdeep`, so the script dies at that import
+  after veny reports success. It is on `main` at `13fb979` too. The relative
+  form (`from .a.b import c`) has the same limit, and a fix would also want
+  modules in a folder without `__init__.py` read for their own imports
+  (that design's "Not fixed here", items 1 and 2). **No owner.**
 
 - **Eight bugs found by the 2026-10-19 hygiene audit** -- **migrated** to
   `docs/superpowers/plans/2026-10-19-audit-bug-fixes.md`, which is now the one
