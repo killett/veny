@@ -948,9 +948,12 @@ wrong reason. With the Edit tool, delete these two lines from
 ```
 
 Run: `pixi run python -m pytest tests/test_pythonpath_roots.py -q`
-Expected: `2 failed, 6 passed`; both parametrised cases of
+Expected: `3 failed, 5 passed`. Both parametrised cases of
 `test_no_pythonpath_means_no_folders` fail because the result is a list
-holding the temporary directory.
+holding the temporary directory, and so does
+`test_venys_own_sys_path_is_not_consulted`, which also passes no
+`PYTHONPATH`. (Corrected during execution, 2026-11-26: this plan first said
+`2 failed, 6 passed`, a count that had been reasoned and never run.)
 
 Put the two lines back with the Edit tool. Run `git diff --
 src/veny/analysis/custom_modules.py` and confirm it shows only the import and

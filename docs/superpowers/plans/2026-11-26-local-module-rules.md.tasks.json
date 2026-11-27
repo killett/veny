@@ -10,7 +10,7 @@
     {
       "id": 2,
       "subject": "Task 2: `pythonpath_roots`",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** A function that returns the `PYTHONPATH` folders which may hold the\nuser's own modules, read from an environment mapping and resolved the way\nPython resolves them, without touching veny's own `sys.path`.\n\n**Files:**\n- Create: `tests/test_pythonpath_roots.py`\n- Modify: `src/veny/analysis/custom_modules.py` — one import, and one new\n  function after `is_standard_path`. Nothing else in the file changes yet.\n- Modify: `PROGRESS.md` — **Next action**, `Task 2 of` → `Task 3 of`\n\n**Acceptance Criteria:**\n- [ ] `tests/test_pythonpath_roots.py` has eight tests, all failing before the\n  function exists with `AttributeError: module 'veny.analysis.custom_modules'\n  has no attribute 'pythonpath_roots'`, and all passing after.\n- [ ] `dict_of_custom_modules` and every existing test are untouched.\n- [ ] The full suite ends with `517 passed, 9 xfailed`.\n\n**Verify:** `pixi run python -m pytest tests/test_pythonpath_roots.py -q` → `8 passed`\n\n```json:metadata\n{\"files\": [\"tests/test_pythonpath_roots.py\", \"src/veny/analysis/custom_modules.py\", \"PROGRESS.md\"], \"verifyCommand\": \"pixi run python -m pytest tests/test_pythonpath_roots.py -q\", \"acceptanceCriteria\": [\"`tests/test_pythonpath_roots.py` has eight tests, all failing before the function exists with `AttributeError: module 'veny.analysis.custom_modules' has no attribute 'pythonpath_roots'`, and all passing after.\", \"`dict_of_custom_modules` and every existing test are untouched.\", \"The full suite ends with `517 passed, 9 xfailed`.\"], \"modelTier\": \"standard\"}\n```",
       "blockedBy": [
         1
