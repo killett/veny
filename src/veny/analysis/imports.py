@@ -162,6 +162,35 @@ def _holds_submodule(folder: Path, subnames: set[str]) -> bool:
     )
 
 
+def _relative_target(importing_file: Path, level: int, name: str) -> Path | None:
+    """Find the source a relative import reads.
+
+    Python resolves `from .name import x` against the package the importing
+    file belongs to, which is the folder the file sits in, and climbs one
+    folder for each further dot. Within that folder a package wins over a
+    module of the same name.
+
+    Args:
+        importing_file: The file that holds the import statement.
+        level: The number of leading dots; 1 is the file's own package.
+        name: The first name after the dots.
+
+    Returns:
+        The package's folder when it has an __init__.py, else the module's
+        file; None when there is neither. A compiled module and a folder
+        without __init__.py are still the user's own code, but hold nothing
+        for the scan to read.
+    """
+    folder = importing_file.parent
+    for _ in range(level - 1):
+        folder = folder.parent
+    package = folder / name
+    if ek.safe_is_file(package / "__init__.py"):
+        return package
+    module = folder / f"{name}.py"
+    return module if ek.safe_is_file(module) else None
+
+
 def process_import(
     scan: ImportScan,
     module_name: str,
