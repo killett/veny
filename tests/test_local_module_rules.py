@@ -376,25 +376,21 @@ CASES = [
         STRAY_IN_THE_LAUNCH_DIRECTORY,
         "command",
         id="row4-stray-in-launch-dir",
-        marks=_not_yet("Task 5"),
     ),
     pytest.param(
         DATA_FOLDER_BESIDE_THE_SCRIPT,
         "command",
         id="row5-data-folder",
-        marks=_not_yet("Task 5"),
     ),
     pytest.param(
         LAUNCH_DIRECTORY_FILE_WITH_A_SIDE_EFFECT,
         "command",
         id="row6-side-effect",
-        marks=_not_yet("Task 5"),
     ),
     pytest.param(
         LAUNCH_DIRECTORY_FILE_NAMED_JSON,
         "command",
         id="row7-json-py",
-        marks=_not_yet("Task 5"),
     ),
     pytest.param(
         SIBLING_INSIDE_A_PACKAGE,
