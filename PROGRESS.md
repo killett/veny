@@ -44,14 +44,13 @@ gotchas ledger.
   | **4b** `docs/superpowers/plans/2026-08-21-last-used-persistence.md` (executed, complete on branch `last-used-persistence`) | The `LastUsed` persistence change (design amendment 9), which breaks the `ek.Options` coupling and deletes `run_options.py`, the `cli.Options` re-export, `pathlibcutoff` and its two readers, and the test references in both spellings. Also deletes `json_types.py` and the pickle `PATHLIB_CUTOFF`, and stops `find_match_dir_in_cache` mutating the `argparse.Namespace` (user rulings, 2026-08-21). |
   | **4c** `docs/superpowers/plans/2026-08-23-behaviour-changes-4c.md` (executed, complete on branch `behaviour-changes-4c`) | The remaining behaviour changes: the in-virtualenv guard (USER RULING 2026-08-20), `--feeling-lucky`'s missing signal normalization, latent defects 1 and 3, and the residual dead arguments. |
 
-**Next action:** **write the plan for the relative-import fix**, with the
-writing-plans skill, from the approved design
-`docs/superpowers/specs/2026-11-26-relative-imports-design.md` (approved by
-the owner 2026-11-27), then execute it on branch `local-module-rules`
-(owner's ruling, 2026-11-26: "do 2", the full fix). The design carries its
-own measurements and a prototype result; the facts it started from are in
-`docs/superpowers/specs/2026-11-26-local-module-rules-design.md`, under "The
-follow-up the owner chose". The branch must not be merged before this lands.
+**Next action:** **Task 1 of
+`docs/superpowers/plans/2026-11-27-relative-imports.md`**, the plan for the
+relative-import fix (written 2026-11-27, five tasks, tracked in the plan's
+`.tasks.json`). It implements the approved design
+`docs/superpowers/specs/2026-11-26-relative-imports-design.md` on branch
+`local-module-rules` (owner's ruling, 2026-11-26: "do 2", the full fix).
+The branch must not be merged before this lands.
 All six tasks of
 `docs/superpowers/plans/2026-11-26-local-module-rules.md` and one fix wave
 are on that branch, unmerged and unreleased. The fix wave's own review found
@@ -155,6 +154,13 @@ commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
   it is a regression against the branch's own commit `7bd9e10`, not against
   0.2.4. The one decision it left open, a dotted absolute import into a
   sub-package, went to "record it": see Deferred items.
+- **Plan for that fix:**
+  `docs/superpowers/plans/2026-11-27-relative-imports.md` (2026-11-27, five
+  tasks, not started). Its code and tests were built and run in a scratch
+  worktree while it was written, then replayed task by task on a fresh one,
+  so the counts it states are measured: 558 → 606 passed, the last expected
+  failure gone, mypy still 22. Writing it amended the design in three
+  places, listed at the design's end.
 - Scratch from the finished plan's run (ledger, briefs, reviews) is in the
   gitignored `.superpowers/sdd/2026-11-26-local-module-rules/`. It belongs to
   that plan; a new plan gets its own folder.
@@ -2523,6 +2529,24 @@ wiring rationale and for two Minors deliberately left unfixed.
   form (`from .a.b import c`) has the same limit, and a fix would also want
   modules in a folder without `__init__.py` read for their own imports
   (that design's "Not fixed here", items 1 and 2). **No owner.**
+
+- **A file that imports its own name is sent to PyPI** (measured 2026-11-27
+  while planning the relative-import fix; that design's "Not fixed here",
+  item 5). `process_import` in `src/veny/analysis/imports.py` returns
+  "unresolved" when an import's name equals the importing file's stem ("Avoid
+  loopback to the same file"). Two measured cases:
+  - `run.py` containing `import run` runs under plain Python; veny asks PyPI
+    for `run`.
+  - `pkg/zzx.py` containing `import zzx`, with a `zzx.py` beside the script
+    that imports `zzfromtop`: Python needs `zzfromtop`; veny asks for `zzx`
+    and never reads the top-level file.
+
+  Deleting the guard (five lines) gave Python's answer on both in a scratch
+  copy of the finished fix, with the whole suite green: nothing else stops
+  the scan from looping, because a file already read is never queued again.
+  Left out of that plan because the approved design did not name it. A fix
+  wants two tests for the cases above, and `process_import`'s `file_path`
+  argument then has no reader left. **No owner.**
 
 - **Eight bugs found by the 2026-10-19 hygiene audit** -- **migrated** to
   `docs/superpowers/plans/2026-10-19-audit-bug-fixes.md`, which is now the one

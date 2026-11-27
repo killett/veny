@@ -2,7 +2,8 @@
 
 **Status:** approved by the owner on 2026-11-27, as drafted on 2026-11-26.
 The one decision the draft left open went the way it recommended; see "The
-owner's decision" at the end.
+owner's decision". Writing the plan amended three points, each marked where
+it applies and listed under "Amendments made while planning" at the end.
 **Scope:** how the scanner treats `from .x import y` and its relatives, and
 where it looks for an absolute import. This is ruling 5 of
 `2026-11-26-local-module-rules-design.md` ("item 10 is fixed the full way"),
@@ -92,11 +93,15 @@ function imports `zzunused`. veny installs `zzfn` only.
 
 - `process_import` loses its two lookups beside the importing file. The
   path folders already begin with the script's folder.
+- Inside one path folder a package is tried before a module of the same
+  name, as Python does. (Added while planning; see "Amendments made while
+  planning", 1.)
 - This closes row 4 (row 8 of the first design, its item 1) and row 8 above.
   It also removes the fault the first design noted in passing: an import
   inside a function was resolved against the script's folder, whichever file
-  contained it. An absolute import no longer depends on the importing file
-  at all.
+  contained it. An absolute import no longer depends on where the importing
+  file sits. One old guard still reads the importing file's name; see "Not
+  fixed here", item 5.
 
 ### Part 3: what the user sees
 
@@ -107,7 +112,9 @@ function imports `zzunused`. veny installs `zzfn` only.
 - "Imported files in the same directory as the script" and "Imported
   subfolders" stay. They are filled from what is found in the script's own
   folder, which is what they say. Today a sibling inside a package is listed
-  there too.
+  there too. The scan fills them when it finishes, from its map of the
+  user's own modules: the entries whose file or package sits in the script's
+  folder.
 - Nothing else changes: no new flag, no new message.
 
 ### Part 4: tests against the interpreter
@@ -115,12 +122,18 @@ function imports `zzunused`. veny installs `zzfn` only.
 - Rows 1 to 8 and the keep-working layout become rows of
   `tests/test_local_module_rules.py`; row 4 is the existing row 8 with its
   `xfail` removed.
-- For a relative row, Python's answer is
-  `importlib.util.find_spec(<relative name>, <package>)` in a real
-  interpreter beside the script, and veny must not list the name. Where the
-  target has source, the row also names a package its target imports, which
-  veny must list: that shows veny read the right file.
-- Row 8 needs one new expectation, a name veny must **not** list.
+- Rows 1, 3, 5, 6, 7, 8 and the keep-working layout are judged by running
+  the script under plain Python. Each layout lacks at most one package, so
+  the run either finishes or dies with `ModuleNotFoundError` for one name,
+  and veny's list of packages to install must be exactly that name, or
+  empty. That one comparison covers what the draft asked for separately: the
+  relative name is not listed, the package its target imports is, and in
+  row 8 the namesake's package is not. (Changed while planning; see
+  "Amendments made while planning", 2.)
+- Row 2, the compiled sibling, cannot be run, because the test's extension
+  module is an empty file. Python's answer there is
+  `importlib.util.find_spec(".zzcore", "pkg")` in a real interpreter beside
+  the script, and veny must not list the name.
 - Unit tests come first and are seen to fail, following the `test-design`
   skill: the resolution function over each kind of target and each level;
   the collector for the three statement forms, at top level and inside a
@@ -144,6 +157,8 @@ Two call-graph details came out of the prototype and belong to the plan: an
 attribute read through a relative module needs no dot between the module's
 key and the attribute, and a base class named through a relative import
 must be split on the call graph's own separator, not on the first dot.
+Planning found a third place with the first fault: a type annotation that
+names a class through a relative module (`thing: zzthing.Thing`).
 
 ## Not fixed here
 
@@ -161,6 +176,19 @@ must be split on the call graph's own separator, not on the first dot.
    by folder as if they were legal. veny installs nothing for them and says
    nothing; the run fails in Python either way.
 4. Items 11 to 16 of the first design stand. Its items 1 and 10 close.
+5. **A file that imports its own name.** `process_import` leaves an import
+   unresolved when its name equals the importing file's stem. Measured on
+   2026-11-27, on the branch at `b3e876f` and again with this design built:
+   - `run.py` containing `import run` runs under plain Python; veny asks
+     PyPI for `run`.
+   - `pkg/zzx.py` containing `import zzx`, with a `zzx.py` beside the script
+     that imports `zzfromtop`: Python needs `zzfromtop`; veny asks for `zzx`
+     and never reads the top-level file.
+
+   Removing the guard gave Python's answer on both, with the suite green,
+   in a scratch copy. It is left out because it is a third change to how
+   absolute imports resolve and the draft the owner approved did not name
+   it. It is a deferred item in `PROGRESS.md`.
 
 ## The owner's decision
 
@@ -186,3 +214,27 @@ The draft put two options to the owner:
 and named neither option, so the recommended one stands. The gap is a
 deferred item in `PROGRESS.md` ("A dotted import is followed to its first
 component only"), with this measurement, and is not touched by this work.
+
+## Amendments made while planning (2026-11-27)
+
+The plan, `docs/superpowers/plans/2026-11-27-relative-imports.md`, was
+written by building the change in a scratch copy and running it. That
+turned up three things the approved draft did not say. The text above
+carries each one.
+
+1. **A package before a module, inside one path folder.** With
+   `zzboth/__init__.py` and `zzboth.py` beside a script that says
+   `import zzboth`, Python imports the package (measured). veny tried the
+   file first, in both of its lookups, and read the package as well only by
+   an accident of the lookup Part 2 removes. Part 2 as drafted would
+   therefore have turned "reads both, installs for both" into "reads the
+   wrong one". The path-folder lookup now tries the package first, and the
+   new relative lookup does the same.
+2. **The oracle for the new rows is a real run.** The draft asked
+   `find_spec` about each relative name. `find_spec` imports the parent
+   package to answer, so it cannot be asked about a layout whose package
+   imports a made-up name, which is every row that proves veny read the
+   right file. Running the script and reading the `ModuleNotFoundError` is
+   the stronger check and needs no second expectation.
+3. **The own-name guard stays**, so one sentence of Part 2 was too strong.
+   See "Not fixed here", item 5.
