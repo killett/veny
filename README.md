@@ -118,6 +118,8 @@ src/veny/
                     # by import-checking it, and records the state of a
                     # freshly built one (folder rename + manifest).
     settings.py     # Settings, the frozen per-run invariants analysis/ reads.
+    helper_env.py   # The environment (PYTHONSAFEPATH=1) for the helper
+                    # interpreters veny starts with `python -c`.
     analysis/       # AST analysis: what a script imports, and what it does
                     # with sys.path.
         __init__.py       # Subpackage docstring only; exports nothing.

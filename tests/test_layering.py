@@ -27,7 +27,10 @@ LAYERS: list[frozenset[str]] = [
     # anything it imported from within veny would be a strong hint of a
     # cycle. It sits below even settings.py, so it forbids everything.
     frozenset({"__init__"}),
-    frozenset({"settings"}),
+    # helper_env.py builds the environment for the helper interpreters,
+    # imports nothing of veny's, and sits at the bottom because stdlib_index
+    # and alias_index both need it and are peers of each other.
+    frozenset({"settings", "helper_env"}),
     # analysis/* and the index/client modules are peers: neither depends on
     # the other in either direction (analysis takes an injected `is_stdlib`
     # predicate instead of reaching for stdlib_index, and the index/client

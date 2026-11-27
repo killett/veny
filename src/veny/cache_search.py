@@ -14,7 +14,15 @@ from pathlib import Path
 
 import emmykit as ek
 
-from . import __version__, environment, state, stdlib_index, venv_cache, verify
+from . import (
+    __version__,
+    environment,
+    helper_env,
+    state,
+    stdlib_index,
+    venv_cache,
+    verify,
+)
 from .alias_index import ResolvedImport
 
 
@@ -73,6 +81,7 @@ def installed_state_in_venv(
             text=True,
             check=False,
             timeout=60,
+            env=helper_env.helper_environ(),
         )
     except (OSError, subprocess.SubprocessError) as exc:
         logging.warning("Could not list installed versions in the venv (%s).", exc)

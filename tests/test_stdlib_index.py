@@ -145,3 +145,35 @@ def test_system_package_hint_keys_are_stdlib_names():
 def test_hints_for_returns_only_names_that_were_seen():
     assert stdlib_index.hints_for({"tkinter", "os"}) == {"tkinter": "python3-tk"}
     assert stdlib_index.hints_for({"os", "sys"}) == {}
+
+
+def test_the_stdlib_probe_does_not_run_a_file_from_the_current_directory(
+    tmp_path, monkeypatch
+):
+    """A `json.py` in the current directory must not be what the probe imports.
+
+    Behaviour under test: the environment for_interpreter gives the
+    interpreter it starts. Live, because only a real Python builds the
+    sys.path that goes wrong. PYTHONSAFEPATH is removed first so an
+    environment that already sets it cannot hide the bug, and the lru_cache
+    is cleared first so a cached answer from another test cannot pass this
+    one without a probe running.
+
+    Concrete bug this catches: starting the probe with the inherited
+    environment. Its own `import sys, json` then loads the user's file,
+    executing it, and the probe fails -- so veny falls back to the running
+    interpreter's standard library and classifies the script's imports
+    against the wrong Python.
+
+    Expected value: SOURCE_PROBE, the source for_interpreter reports only
+    when the probe ran and its output was read.
+    """
+    (tmp_path / "json.py").write_text("open('EXECUTED.txt', 'w').write('x')\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("PYTHONSAFEPATH", raising=False)
+    stdlib_index.for_interpreter.cache_clear()
+
+    index = stdlib_index.for_interpreter(sys.executable)
+
+    assert index.source == stdlib_index.SOURCE_PROBE
+    assert not (tmp_path / "EXECUTED.txt").exists()
