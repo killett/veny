@@ -1837,6 +1837,15 @@ wiring rationale and for two Minors deliberately left unfixed.
   session's edits), and never with `git stash`. Or inject the copy with
   `sys.path.insert(0, ...)` inside the process. Confirm which file was
   loaded with `pixi run python -c "import veny.cli as c; print(c.__file__)"`.
+- **pytest redirects a copied tree too.** `pyproject.toml` sets
+  `pythonpath = ["src"]` for pytest, which puts the repository's `src` ahead
+  of everything, so `PYTHONPATH=<copy>/src <env python> -m pytest` tests the
+  real source even with `pixi run` out of the picture. Measured 2026-11-26:
+  a prototype copy "passed" 558 until the run was given
+  `-o pythonpath=<copy>/src`, when one test failed as it should. Add that
+  option, and add a one-line test that asserts the loaded module's
+  `__file__` is inside the copy. Such a run needs `PYTHONPATH=src` as well
+  only for `tests/test_import_guard.py`, whose child processes read it.
 - ~~veny's own types are serialized by `json_types.register_types()`, called
   at `src/veny/cli.py` module scope, not inside `main()`.~~ and
   ~~`alias_index.AliasIndex` is registered **encode-only** on purpose.~~ —
