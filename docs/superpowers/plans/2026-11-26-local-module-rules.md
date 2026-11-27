@@ -1009,8 +1009,8 @@ rows 1 to 3 of the spec pass.
   in Step 3's table fail, each for the reason listed.
 - [ ] After the source change the full suite ends with
   `516 passed, 6 xfailed`.
-- [ ] `rg -n 'dict_of_custom_modules|use_cache|pickle' src/veny` prints
-  nothing.
+- [ ] `rg -n 'dict_of_custom_modules|use_cache|import pickle|pickle[.]' src/veny`
+  prints nothing.
 - [ ] `rg -n '"--rc"' src/veny` prints nothing, and `veny --rc` is rejected by
   argparse with status 2.
 - [ ] `--blank-slate` still deletes leftover `.pkl` files: the filter in
@@ -1451,6 +1451,31 @@ to:
     prior state from its very first call. faraway.py lives outside the
 ```
 
+In `test_the_scan_list_packages_is_handed_is_the_one_it_fills` (added during
+execution, 2026-11-26: this plan first missed this docstring), change:
+
+```python
+    Concrete bug this catches: constructing a fresh ImportScan inside
+    list_packages instead of threading the seeded one through. The scanner
+    resolves a local import by looking the name up in scan.custom_modules,
+    which dict_of_custom_modules filled before list_packages was ever
+    reached; an empty dict makes every local module look like a PyPI package,
+    so veny tries to pip install the user's own file. Expected values
+    obtained by construction: one local helper, one real import.
+```
+
+to:
+
+```python
+    Concrete bug this catches: constructing a fresh ImportScan inside
+    list_packages instead of threading the seeded one through. The run seeds
+    the scan before list_packages is ever reached -- with the PYTHONPATH
+    folders the scanner searches for local modules -- and a fresh one drops
+    that seeding, so a local module looks like a PyPI package and veny tries
+    to pip install the user's own file. Expected values obtained by
+    construction: one local helper, one real import.
+```
+
 **`tests/conftest.py`**
 
 Change:
@@ -1758,8 +1783,11 @@ package, so delete them before the first run of those versions.
 
 - [ ] **Step 9: Check nothing still names the old code, then run the gate**
 
-Run: `rg -n 'dict_of_custom_modules|use_cache|pickle' src/veny`
-Expected: no output.
+Run: `rg -n 'dict_of_custom_modules|use_cache|import pickle|pickle[.]' src/veny`
+Expected: no output. (Corrected during execution, 2026-11-26: this plan
+first searched for the bare word `pickle`, which the `pythonpath_roots`
+docstring it mandates contains. The check is for code that reads or writes a
+pickle.)
 
 Run: `rg -n 'dict_of_custom_modules|use_cache' tests`
 Expected: no output.
