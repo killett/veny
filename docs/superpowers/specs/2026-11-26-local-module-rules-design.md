@@ -1,8 +1,8 @@
 # Local modules by Python's rules — design
 
-**Status:** draft 2026-11-26, awaiting the owner's review. Parts 1, 3 and 4
-follow the direction the owner approved in conversation on 2026-11-26. Part 2
-was found while writing this document, after that approval, and can be cut.
+**Status:** approved 2026-11-26. Parts 1, 3 and 4 follow the direction the
+owner approved in conversation that day. Part 2 was found while writing this
+document, and the owner ruled it in; see "Rulings" at the end.
 **Scope:** how veny decides that an imported name needs no package installed,
 because it is the user's own code or is already available. Removes the
 custom-module pickle cache and the directory-tree search, keeps the launch
@@ -245,13 +245,12 @@ separate, owner-triggered step.
   ignored from 0.2.5.
 - PROGRESS.md: the deferred item about pickles moved here on 2026-11-26.
 
-## Decisions for the owner
+## Rulings
 
-1. **Part 2, in or out.** Recommended in: rows 4 to 7 are the same failure as
-   the one that started this, through a different door. Out means a smaller
-   change and those four rows stay as measured.
-2. **`--rc`.** Removed outright, as the owner answered when first asked, or
-   kept as an accepted flag that does nothing.
-3. **Leftover pickles.** Ignored silently, as written, or mentioned once per
-   run in a log line.
-4. **Row 8.** Left for a follow-up, as written, or included here.
+The draft left four decisions to the owner, who ruled on 2026-11-26:
+
+1. **Part 2 is in.** Rows 4 to 7 are the same failure as the one that started
+   this, through a different door.
+2. **`--rc` is removed outright**, not kept as a flag that does nothing.
+3. **Leftover pickles are ignored silently.** No log line mentions them.
+4. **Row 8 is left for a follow-up.** It stays in "Not fixed here".
