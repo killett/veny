@@ -5,6 +5,7 @@ import logging
 import os
 import pickle
 import sys
+from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
 
@@ -44,6 +45,51 @@ def is_standard_path(settings: Settings, path: str | os.PathLike[str]) -> bool:
                 if nxt.startswith("python"):  # also matches "python"
                     return True
     return False
+
+
+def pythonpath_roots(settings: Settings, environ: Mapping[str, str]) -> list[Path]:
+    """Return the PYTHONPATH folders that may hold the user's own modules.
+
+    Python puts every PYTHONPATH entry on the script's sys.path, so a module
+    at the top level of one of them is importable by the script. The scanner
+    looks there the same way it looks in a folder the script adds itself:
+    top level only.
+
+    This replaced a recursive walk of veny's own sys.path and the pickle that
+    cached it (through 0.2.4). That walk mapped every .py file at any depth
+    to its bare name, so a stray `yaml.py` anywhere below a walked folder made
+    veny skip installing PyYAML; and veny's own sys.path is not the
+    script's. Nothing here reads veny's sys.path or any file an older veny
+    left behind.
+
+    Args:
+        settings: The run's invariants; reads cwd, stay_out_list and
+            search_above_this_dir.
+        environ: The environment the script will inherit.
+
+    Returns:
+        Existing directories in PYTHONPATH order, each once. A relative entry
+        is resolved against settings.cwd and an empty entry means settings.cwd
+        itself, as Python treats them. Entries is_standard_path rejects are
+        left out: a PYTHONPATH that points at a site-packages folder provides
+        installed packages, which the import check answers for, not source to
+        scan. With search_above_this_dir off, folders outside settings.cwd are
+        left out too.
+    """
+    value = environ.get("PYTHONPATH", "")
+    if not value:
+        return []  # Unset and empty both mean "nothing", as they do to Python.
+    roots: list[Path] = []
+    for entry in value.split(os.pathsep):
+        root = (settings.cwd / entry).resolve()
+        if root in roots or not ek.safe_is_dir(root):
+            continue
+        if is_standard_path(settings, root):
+            continue
+        if not settings.search_above_this_dir and not root.is_relative_to(settings.cwd):
+            continue
+        roots.append(root)
+    return roots
 
 
 def only_search_here_filename_boolean(
