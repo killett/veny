@@ -656,3 +656,58 @@ def test_a_name_from_a_dotted_relative_import_is_not_tied_to_the_packages_init(
     scan = _scan(tmp_path / "s.py")
 
     assert scan.all_imports == {"zzinnertop"}
+
+
+@pytest.mark.parametrize(
+    ("files", "needs"),
+    [
+        (
+            {
+                "pkg/__init__.py": "from . import a\n",
+                "pkg/a.py": "from . import b\nimport zzadep\n",
+                "pkg/b.py": "from . import a\nimport zzbdep\n",
+            },
+            {"zzadep", "zzbdep"},
+        ),
+        (
+            {
+                "pkg/__init__.py": "from .a import f\n\nf()\n",
+                "pkg/a.py": (
+                    "def f():\n    from .b import g\n    import zzadep\n    g()\n"
+                ),
+                "pkg/b.py": (
+                    "def g():\n    from .a import f\n    import zzbdep\n    f()\n"
+                ),
+            },
+            {"zzadep", "zzbdep"},
+        ),
+        (
+            {
+                "pkg/__init__.py": "from . import a\n",
+                "pkg/a.py": "from . import a\nimport zzadep\n",
+            },
+            {"zzadep"},
+        ),
+    ],
+    ids=["two-modules", "through-called-functions", "a-module-and-itself"],
+)
+def test_relative_imports_that_form_a_cycle_end_the_scan(
+    tmp_path: Path, files: dict[str, str], needs: set[str]
+) -> None:
+    """Modules that relatively import each other are each read once.
+
+    Behaviour under test: that the scan's queue and its second pass stop
+    when a relative import leads back to a file already read.
+
+    Concrete bug this catches: queueing a relative target without checking
+    whether it was read, or re-walking a module every time a function reaches
+    it. Relative imports are a new kind of edge in this walk, and a cycle
+    through them would hang the run, not fail it.
+
+    Expected values: what each module of the cycle imports, once.
+    """
+    _write(tmp_path, {**files, "s.py": "import pkg\n"})
+
+    scan = _scan(tmp_path / "s.py")
+
+    assert scan.all_imports == needs

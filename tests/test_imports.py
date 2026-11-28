@@ -16,7 +16,7 @@ def test_sys_path_built_with_the_slash_operator_is_discovered() -> None:
     visitor = SysPathVisitor(collect_pathlib_aliases(tree))
     visitor.visit(tree)
 
-    assert visitor.paths == {"/opt/libs/extra"}
+    assert visitor.paths == {"/opt/libs/extra": True}
 
 
 def _visit(source: str) -> SysPathVisitor:
@@ -49,7 +49,7 @@ def test_a_path_line_that_cannot_be_read_is_recorded_with_its_line_and_text() ->
         "sys.path.insert(0, os.path.dirname(__file__))\n"
     )
 
-    assert visitor.paths == {"/opt/readable"}
+    assert visitor.paths == {"/opt/readable": False}
     assert visitor.unreadable == [(4, "sys.path.insert(0, os.path.dirname(__file__))")]
 
 
@@ -67,7 +67,7 @@ def test_extend_plus_equals_and_an_unreadable_assignment_are_recorded() -> None:
         "sys.path = compute()\n"
     )
 
-    assert visitor.paths == set()
+    assert visitor.paths == {}
     assert visitor.unreadable == [
         (2, "sys.path.extend(['/opt/a'])"),
         (3, "sys.path += ['/opt/b']"),
@@ -103,7 +103,7 @@ def test_statements_that_add_no_unknown_folder_are_not_recorded() -> None:
         'paths[0:0] = ["/opt/d"]\n'
     )
 
-    assert visitor.paths == {"/opt/a", "/opt/b", ""}
+    assert visitor.paths == {"/opt/a": False, "/opt/b": False, "": True}
     assert visitor.unreadable == []
 
 
@@ -122,8 +122,40 @@ def test_slice_assignment_and_addsitedir_are_recorded() -> None:
         'site.addsitedir("/opt/b")\n'
     )
 
-    assert visitor.paths == set()
+    assert visitor.paths == {}
     assert visitor.unreadable == [
         (3, "sys.path[0:0] = ['/opt/a']"),
         (4, "site.addsitedir('/opt/b')"),
     ]
+
+
+def test_the_visitor_keeps_statement_order_and_marks_what_leads() -> None:
+    """Folders are kept in the order of their statements; only `insert(0, ...)` leads.
+
+    Behaviour under test: what SysPathVisitor.paths records beside each
+    folder.
+
+    Concrete bug this catches: holding the folders in a set, which is what
+    the visitor did. The scan then searched them in alphabetical order and
+    after the script's own folder, whatever the script said, so with a module
+    of one name in two folders veny read the one Python does not import. The
+    inserts at index 1 and at a variable index catch treating every insert as
+    leading.
+    """
+    visitor = _visit(
+        "import sys\n"
+        'sys.path.append("/opt/z")\n'
+        'sys.path.insert(0, "/opt/front")\n'
+        'sys.path.insert(1, "/opt/second")\n'
+        'sys.path.insert(n, "/opt/variable")\n'
+        'sys.path.append("/opt/a")\n'
+    )
+
+    assert list(visitor.paths.items()) == [
+        ("/opt/z", False),
+        ("/opt/front", True),
+        ("/opt/second", False),
+        ("/opt/variable", False),
+        ("/opt/a", False),
+    ]
+    assert visitor.unreadable == []

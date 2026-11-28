@@ -90,9 +90,9 @@ def _analyze_module(
                 source,
             )
         base_dir = module_path.parent
-        # Sorted so that every run searches these folders in the same order.
-        # The order the statements run in is not modelled.
-        for p in sorted(spv.paths):
+        # In the order of the statements. When each one runs, relative to
+        # the imports around it, is not modelled.
+        for p, leads in spv.paths.items():
             if p == "":
                 # An empty entry is the directory the script is started from.
                 P = settings.cwd
@@ -100,13 +100,31 @@ def _analyze_module(
                 P = Path(p).expanduser().resolve()
             else:
                 P = (base_dir / p).expanduser().resolve()
-            if ek.safe_is_dir(P) and P not in scan.sys_path_hints:
+            if not ek.safe_is_dir(P):
+                continue
+            if leads:
+                # sys.path.insert(0, ...): ahead of the script's own folder.
+                _put_first(scan.sys_path_hints, P)
+            elif P not in scan.sys_path_hints:
                 scan.sys_path_hints.append(P)
 
     module_info = collector.module_info
     module_info.base_classes = collector.base_classes
     modules_info[module_key] = module_info
     return module_key, module_info
+
+
+def _put_first(folders: list[Path], folder: Path) -> None:
+    """Move a folder to the head of the path folders, adding it if absent.
+
+    Args:
+        folders: The path folders, in the order they are searched; changed
+            in place.
+        folder: The folder Python would search before all of them.
+    """
+    if folder in folders:
+        folders.remove(folder)
+    folders.insert(0, folder)
 
 
 def _module_file(path: Path) -> Path | None:
@@ -319,8 +337,8 @@ def find_imports_in_script(
     # The script's own folder is the first place Python looks, for every
     # module the script reaches, so it leads the path folders.
     script_dir = first_path.parent.resolve()
-    if script_dir not in scan.sys_path_hints:
-        scan.sys_path_hints.insert(0, script_dir)
+    # Also when PYTHONPATH names it again further down the list.
+    _put_first(scan.sys_path_hints, script_dir)
     processed_paths: set[Path] = set()
     modules_info: dict[str, ModuleInfo] = {}
     modules_to_process: collections.deque[Path] = collections.deque([first_path])

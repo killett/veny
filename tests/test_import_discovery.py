@@ -307,7 +307,7 @@ def test_the_scan_records_the_local_files_folders_and_sys_path_it_followed(
 ) -> None:
     """The scan's three bookkeeping fields must be the run's own objects, not fresh ones.
 
-    Behaviour under test: three of the eight fields
+    Behaviour under test: three of the nine fields
     pipeline.find_imports_in_script hands the scanner as its ImportScan.
     Measured by substitution: replacing samedir_files, subfolders or
     sys_path_hints with a fresh empty container left the whole suite green --
@@ -1121,32 +1121,140 @@ def test_an_empty_path_entry_is_the_directory_the_run_was_started_from(
     assert scan.custom_modules == {"zzcwd": launch / "zzcwd.py"}
 
 
-def test_a_module_beside_a_module_inside_a_package_is_out_of_reach(
-    tmp_path: Path,
+def test_a_module_beside_the_importer_is_a_last_resort_and_is_said_out_loud(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Inside a package, `import zzsibling` is not the file beside the importing module.
+    """Inside a package, `import zzsibling` is taken for the file beside the importer, with a warning.
 
-    Behaviour under test: where process_import looks for an absolute import
-    -- the top of the path folders, and nowhere else.
+    Behaviour under test: process_import's last lookup, beside the importing
+    file, for a name that is in none of the path folders.
 
-    Concrete bug this catches: looking beside whichever file holds the
-    import. Python resolves `import zzsibling` against sys.path, and pkg/ is
-    not on it, so the run dies with ModuleNotFoundError unless a package
-    provides the name. veny took pkg/zzsibling.py for it and skipped the
-    install.
+    Concrete bug this catches: sending the name to PyPI. veny cannot tell
+    whether the statement works: Python resolves it against sys.path, and
+    pkg/ is on it only if something the scan does not model put it there.
+    Asking PyPI would refuse a script plain Python runs, or install a
+    stranger's package over the user's own file, so the sibling is taken and
+    the guess is reported. The warning is the other half: when the guess is
+    wrong the run dies on this import, and the warning names the file to
+    look at.
+
+    Expected values: nothing to install; the name tied to the sibling; one
+    warning, naming the importing file, the name and the sibling.
     """
     project = tmp_path / "proj"
     (project / "pkg").mkdir(parents=True)
     (project / "pkg" / "__init__.py").write_text("X = 1\n")
     (project / "pkg" / "mod.py").write_text("import zzsibling\n")
-    (project / "pkg" / "zzsibling.py").write_text("# unrelated\n")
+    (project / "pkg" / "zzsibling.py").write_text("# the user's own\n")
     script = project / "s.py"
     script.write_text("import pkg.mod\n\nprint(pkg.mod)\n")
 
+    with caplog.at_level(logging.WARNING):
+        scan = _scan(script, {})
+
+    assert scan.all_imports == set()
+    assert scan.custom_modules["zzsibling"] == project / "pkg" / "zzsibling.py"
+    assert [record.getMessage() for record in caplog.records] == [
+        f"{project / 'pkg' / 'mod.py'} imports zzsibling, which is in none of "
+        "the folders Python searches for this script. Taking it to be "
+        f"{project / 'pkg' / 'zzsibling.py'}, beside that file, and installing "
+        "nothing for it. Python finds it there only if that folder is on "
+        "sys.path when the import runs."
+    ]
+
+
+@pytest.mark.parametrize(
+    ("files", "statement", "needs"),
+    [
+        (
+            {
+                "pkg/__init__.py": "from . import zzmod\n",
+                "pkg/zzmod.py": (
+                    "try:\n"
+                    "    from .zzhelper import f\n"
+                    "except ImportError:\n"
+                    "    from zzhelper import f\n"
+                ),
+                "pkg/zzhelper.py": "import zzneeded\n\n\ndef f():\n    return 1\n",
+            },
+            "import pkg",
+            {"zzneeded"},
+        ),
+        (
+            {
+                "pkg/__init__.py": "X = 1\n",
+                "pkg/zzclean.py": "X = 1\n",
+                "pkg/zztool.py": "import zzhelper\n",
+                "pkg/zzhelper.py": "X = 1\n",
+            },
+            "from pkg import zzclean",
+            set(),
+        ),
+    ],
+    ids=["dual-mode-import", "a-file-nothing-imports"],
+)
+def test_an_absolute_import_of_a_sibling_that_never_runs_asks_for_no_package(
+    tmp_path: Path, files: dict[str, str], statement: str, needs: set[str]
+) -> None:
+    """Two everyday layouts where the absolute import of a sibling is never executed.
+
+    Behaviour under test: the same last lookup, in the layouts it exists
+    for. In the first, a module that also runs as a script tries the relative
+    import and keeps the absolute one for the `except ImportError` arm. In
+    the second, the package folder holds a stand-alone tool that nothing
+    imports; the scan reads every module of a package it follows.
+
+    Concrete bug this catches: resolving absolute imports against the path
+    folders and nowhere else, which this branch did for one commit. Both
+    scripts run under plain Python, and veny refused them with "Could not
+    find a package that provides the import zzhelper".
+
+    Expected values: only what the files Python really runs import.
+    zzhelper is never among them.
+    """
+    project = tmp_path / "proj"
+    for name, text in files.items():
+        path = project / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    script = project / "s.py"
+    script.write_text(f"{statement}\n")
+
     scan = _scan(script, {})
 
-    assert scan.all_imports == {"zzsibling"}
-    assert "zzsibling" not in scan.custom_modules
+    assert scan.all_imports == needs
+
+
+def test_a_path_folder_beats_the_file_beside_the_importer(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A name that is on the path is that module, whatever sits beside the importer.
+
+    Behaviour under test: the order of process_import's lookups -- the path
+    folders, and only then the importing file's folder.
+
+    Concrete bug this catches: looking beside the importing file first, as
+    veny did before this work. pkg/mod.py's `import zzx` is the zzx.py beside
+    the script, which is on sys.path; pkg/zzx.py is not what Python imports.
+    The warning must stay silent too: nothing was guessed.
+
+    Expected values: zzfromtop, which the script's zzx.py imports.
+    """
+    project = tmp_path / "proj"
+    (project / "pkg").mkdir(parents=True)
+    (project / "pkg" / "__init__.py").write_text("X = 1\n")
+    (project / "pkg" / "mod.py").write_text("import zzx\n")
+    (project / "pkg" / "zzx.py").write_text("X = 1\n")
+    (project / "zzx.py").write_text("import zzfromtop\n")
+    script = project / "s.py"
+    script.write_text("import pkg.mod\n\nprint(pkg.mod)\n")
+
+    with caplog.at_level(logging.WARNING):
+        scan = _scan(script, {})
+
+    assert scan.custom_modules["zzx"] == project / "zzx.py"
+    assert scan.all_imports == {"zzfromtop"}
+    assert caplog.records == []
 
 
 def test_the_scripts_folder_beats_a_module_beside_the_importing_helper(
@@ -1280,3 +1388,113 @@ def test_only_what_sits_in_the_scripts_folder_is_reported_as_beside_it(
 
     assert scan.samedir_files == [project / "beside.py"]
     assert scan.subfolders == ["pkg"]
+
+
+def test_the_scripts_folder_leads_even_when_pythonpath_names_it_later(
+    tmp_path: Path,
+) -> None:
+    """The script's folder is searched first, wherever else it appears in the list.
+
+    Behaviour under test: how find_imports_in_script places the script's
+    folder among the path folders it is handed.
+
+    Concrete bug this catches: adding the folder only when it is absent.
+    With PYTHONPATH=pp:proj the folder was already in the list, behind pp, so
+    veny read pp/zzx.py; Python puts the script's folder at sys.path[0] and
+    imports proj/zzx.py.
+
+    Expected values: zzfroma, which the script's own zzx.py imports; and the
+    script's folder once, at the head of the list.
+    """
+    pp = tmp_path / "pp"
+    pp.mkdir()
+    (pp / "zzx.py").write_text("import zzfromb\n")
+    project = tmp_path / "proj"
+    project.mkdir()
+    (project / "zzx.py").write_text("import zzfroma\n")
+    script = project / "s.py"
+    script.write_text("import zzx\n\nprint(zzx)\n")
+    scan = ImportScan(sys_path_hints=[pp, project])
+
+    pipeline.find_imports_in_script(
+        _a_settings(cwd=project, rawlog=True),
+        scan,
+        script,
+        is_stdlib=stdlib_index.for_running_interpreter().__contains__,
+    )
+
+    assert scan.custom_modules["zzx"] == project / "zzx.py"
+    assert scan.all_imports == {"zzfroma"}
+    assert scan.sys_path_hints == [project, pp]
+
+
+def test_a_folder_put_at_the_front_of_sys_path_is_searched_first(
+    tmp_path: Path,
+) -> None:
+    """`sys.path.insert(0, lib)` puts lib ahead of the script's own folder.
+
+    Behaviour under test: where the scan places a folder a script inserts at
+    index 0.
+
+    Concrete bug this catches: appending every added folder after the
+    script's folder and PYTHONPATH. lib/zzhelper.py imports zzutil, there is
+    a zzutil.py in lib and another beside the script, and Python imports
+    lib's because lib is now sys.path[0]. veny read the script's and missed
+    what lib's needs.
+
+    Expected values: zzfromlib, which lib/zzutil.py imports; lib ahead of
+    the script's folder.
+    """
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    (lib / "zzhelper.py").write_text("import zzutil\n")
+    (lib / "zzutil.py").write_text("import zzfromlib\n")
+    project = tmp_path / "proj"
+    project.mkdir()
+    (project / "zzutil.py").write_text("import zzfromproj\n")
+    script = project / "s.py"
+    script.write_text(
+        f"import sys\n\nsys.path.insert(0, {str(lib)!r})\nimport zzhelper\n"
+    )
+
+    scan = _scan(script, {})
+
+    assert scan.custom_modules["zzutil"] == lib / "zzutil.py"
+    assert scan.all_imports == {"zzfromlib"}
+    assert scan.sys_path_hints == [lib, project]
+
+
+@pytest.mark.parametrize(
+    ("first", "second"), [("zfirst", "asecond"), ("afirst", "zsecond")]
+)
+def test_folders_a_script_appends_are_searched_in_statement_order(
+    tmp_path: Path, first: str, second: str
+) -> None:
+    """Two appended folders that hold the same module: the first appended wins.
+
+    Behaviour under test: the order in which the scan searches the folders
+    one module adds to sys.path.
+
+    Concrete bug this catches: sorting them, which is what the scan did.
+    Both alphabetical orders are driven, so neither "sorted" nor "reverse
+    sorted" passes by accident.
+
+    Expected values: the package that the first folder's zzutil.py imports.
+    """
+    for folder in (first, second):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "zzutil.py").write_text(f"import zzfrom{folder}\n")
+    project = tmp_path / "proj"
+    project.mkdir()
+    script = project / "s.py"
+    script.write_text(
+        "import sys\n\n"
+        f"sys.path.append({str(tmp_path / first)!r})\n"
+        f"sys.path.append({str(tmp_path / second)!r})\n"
+        "import zzutil\n"
+    )
+
+    scan = _scan(script, {})
+
+    assert scan.custom_modules["zzutil"] == tmp_path / first / "zzutil.py"
+    assert scan.all_imports == {f"zzfrom{first}"}

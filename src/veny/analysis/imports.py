@@ -42,7 +42,9 @@ class SysPathVisitor(ast.NodeVisitor):
 
     Attributes:
         paths:      The folders a module adds to sys.path, where the statement
-                    could be read.
+                    could be read, in the order of the statements. Each maps
+                    to whether its statement puts it ahead of everything
+                    already on sys.path (`sys.path.insert(0, ...)`).
         unreadable: The line number and source text of each statement that
                     adds to sys.path in a way this visitor cannot turn into a
                     folder. The scan reports these, because a module in such
@@ -51,7 +53,7 @@ class SysPathVisitor(ast.NodeVisitor):
 
     def __init__(self, pathlib_aliases: set[str] | None = None) -> None:
         """Initialize the sys.path visitor."""
-        self.paths: set[str] = set()
+        self.paths: dict[str, bool] = {}
         self.unreadable: list[tuple[int, str]] = []
         self._aliases = pathlib_aliases or set()
 
@@ -61,7 +63,9 @@ class SysPathVisitor(ast.NodeVisitor):
         if target is not None and _is_sys_path(target):
             paths = safe_eval(ast.unparse(node.value), pathlib_aliases=self._aliases)
             if isinstance(paths, list):
-                self.paths.update(path for path in paths if isinstance(path, str))
+                self.paths.update(
+                    dict.fromkeys((p for p in paths if isinstance(p, str)), False)
+                )
             else:
                 self.unreadable.append((node.lineno, ast.unparse(node)))
         elif isinstance(target, ast.Subscript) and _is_sys_path(target.value):
@@ -88,7 +92,12 @@ class SysPathVisitor(ast.NodeVisitor):
                     else None
                 )
                 if isinstance(path, str):
-                    self.paths.add(path)
+                    # insert(0, path) leads. For append the first argument
+                    # is the path itself, which is never 0.
+                    first = node.args[0]
+                    self.paths[path] = (
+                        isinstance(first, ast.Constant) and first.value == 0
+                    )
                 else:
                     self.unreadable.append((node.lineno, ast.unparse(node)))
             elif node.func.attr == "extend":
@@ -219,16 +228,26 @@ def process_import(
 
     Python resolves an absolute import against sys.path, wherever the
     importing file sits. So the name is looked for at the top of the path
-    folders and nowhere else: the script's own folder, PYTHONPATH's, then
-    those the script adds. A relative import never comes here; the
-    collector resolves it against the importing file.
+    folders first: the script's own folder, PYTHONPATH's, then those the
+    script adds. A relative import never comes here; the collector
+    resolves it against the importing file.
+
+    A name found in none of them is looked for once more, beside the
+    importing file. Python finds it there only when that folder is on
+    sys.path as the statement runs, which this scan cannot always tell: the
+    statement may be the absolute arm of a try/except around a relative
+    import, the file may be one nothing imports, or the folder may be added
+    by a line the scan cannot read. Taking the name for the user's own is
+    then the safer mistake, and a warning says that it was taken so.
 
     Args:
         scan: The scan to record the verdict in. Reads sys_path_hints and
-            submodule_names; fills custom_modules and loaded_custom_modules.
+            submodule_names; fills custom_modules, loaded_custom_modules
+            and seen_stdlib_imports.
         module_name: The top-level name being imported.
-        file_path: The file that holds the import. Only its name is used:
-            a file's import of its own name is left unresolved.
+        file_path: The file that holds the import. Its folder is the last
+            place looked in; and a file's import of its own name is left
+            unresolved.
         is_stdlib: Predicate returning True for standard-library names.
 
     Returns:
@@ -327,6 +346,25 @@ def process_import(
                 )
             return True
 
+    # Last, the importing file's own folder, which is where a one-dot
+    # relative import of the same name would look.
+    beside = _relative_target(file_path, 1, module_name)
+    if beside is not None:
+        scan.custom_modules[module_name] = beside
+        scan.loaded_custom_modules.add(module_name)
+        # Not debug-only: this is a guess, and a wrong one means a package
+        # the script needs is not installed.
+        logging.warning(
+            "%s imports %s, which is in none of the folders Python searches "
+            "for this script. Taking it to be %s, beside that file, and "
+            "installing nothing for it. Python finds it there only if that "
+            "folder is on sys.path when the import runs.",
+            file_path,
+            module_name,
+            beside,
+        )
+        return True
+
     if logging.getLogger().isEnabledFor(logging.DEBUG):
         logging.debug(
             "Could not resolve local import, treating as external: %s", module_name
@@ -361,12 +399,7 @@ class ImportFunctionCollector(ast.NodeVisitor):
             top_level_package = full_name.split(".")[0]
             self.aliases[name] = full_name
             self._note_submodule(full_name)
-            if self.current_function:
-                self.module_info.functions[
-                    self.current_function
-                ].imports_in_function.add(top_level_package)
-            else:
-                self.module_info.top_level_imports.add(top_level_package)
+            self._record_import(top_level_package)
         self.generic_visit(node)
 
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
@@ -407,7 +440,8 @@ class ImportFunctionCollector(ast.NodeVisitor):
 
         Args:
             level: The number of leading dots in the import statement.
-            name: The first name after the dots.
+            name: The name to look for: the first one after the dots, or,
+                for `from . import x`, the imported name itself.
 
         Returns:
             The target's module key, which is the resolved path of the
@@ -827,12 +861,7 @@ class ImportFunctionCollector(ast.NodeVisitor):
         if not top_level:
             return
         self._note_submodule(module_name)
-        if self.current_function:
-            self.module_info.functions[self.current_function].imports_in_function.add(
-                top_level
-            )
-        else:
-            self.module_info.top_level_imports.add(top_level)
+        self._record_import(top_level)
 
     def _register_constant_path_for_module(
         self, module_name: str, path_str: str

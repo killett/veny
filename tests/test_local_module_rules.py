@@ -572,6 +572,95 @@ CALL_THROUGH_A_RELATIVE_NAME = Layout(
     python_finds_it=True,
     launch_dir="proj",
 )
+DUAL_MODE_IMPORT = Layout(
+    files={
+        "proj/pkg/__init__.py": "from . import zzmod\n",
+        "proj/pkg/zzmod.py": (
+            "try:\n"
+            "    from .zzhelper import f\n"
+            "except ImportError:\n"
+            "    from zzhelper import f\n"
+        ),
+        "proj/pkg/zzhelper.py": "def f():\n    return 1\n",
+    },
+    script="proj/run.py",
+    statement="import pkg",
+    name="zzhelper",
+    python_finds_it=True,
+    launch_dir="proj",
+)
+TOOL_NOTHING_IMPORTS = Layout(
+    files={
+        "proj/pkg/__init__.py": "X = 1\n",
+        "proj/pkg/zzclean.py": "X = 1\n",
+        "proj/pkg/zztool.py": "import zzhelper\n",
+        "proj/pkg/zzhelper.py": "X = 1\n",
+    },
+    script="proj/run.py",
+    statement="from pkg import zzclean",
+    name="zzhelper",
+    python_finds_it=True,
+    launch_dir="proj",
+)
+PACKAGE_ADDS_ITS_OWN_FOLDER = Layout(
+    files={
+        "proj/pkg/__init__.py": (
+            "import os\n"
+            "import sys\n"
+            "\n"
+            "sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))\n"
+            "import zzhelper\n"
+        ),
+        "proj/pkg/zzhelper.py": "X = 1\n",
+    },
+    script="proj/run.py",
+    statement="import pkg",
+    name="zzhelper",
+    python_finds_it=True,
+    launch_dir="proj",
+)
+SCRIPT_FOLDER_ALSO_ON_PYTHONPATH = Layout(
+    files={
+        "proj/zzx.py": "import zzfroma\n",
+        "pp/zzx.py": "import zzfromb\n",
+    },
+    script="proj/run.py",
+    statement="import zzx",
+    name="zzx",
+    python_finds_it=True,
+    launch_dir="proj",
+    pythonpath=("pp", "proj"),
+)
+FRONT_OF_SYS_PATH_BEATS_THE_SCRIPT_FOLDER = Layout(
+    files={
+        "proj/zzutil.py": "import zzfromproj\n",
+        "lib/zzhelper.py": "import zzutil\n",
+        "lib/zzutil.py": "import zzfromlib\n",
+    },
+    script="proj/run.py",
+    prelude=("import sys", 'sys.path.insert(0, "{root}/lib")'),
+    statement="import zzhelper",
+    name="zzutil",
+    python_finds_it=True,
+    launch_dir="proj",
+)
+APPENDED_FOLDERS_IN_STATEMENT_ORDER = Layout(
+    files={
+        "zfirst/zzhelper.py": "import zzutil\n",
+        "zfirst/zzutil.py": "import zzfromfirst\n",
+        "asecond/zzutil.py": "import zzfromsecond\n",
+    },
+    script="proj/run.py",
+    prelude=(
+        "import sys",
+        'sys.path.append("{root}/zfirst")',
+        'sys.path.append("{root}/asecond")',
+    ),
+    statement="import zzhelper",
+    name="zzutil",
+    python_finds_it=True,
+    launch_dir="proj",
+)
 
 
 CASES = [
@@ -649,6 +738,14 @@ CASES = [
         SIBLING_INSIDE_A_PACKAGE,
         "command",
         id="row8-sibling-inside-a-package",
+        marks=pytest.mark.xfail(
+            strict=True,
+            raises=AssertionError,
+            reason=(
+                "a recorded limit: 'Not fixed here', item 6, of the "
+                "relative-imports design. veny takes the sibling and warns."
+            ),
+        ),
     ),
     pytest.param(
         RELATIVE_COMPILED_SIBLING,
@@ -734,6 +831,24 @@ RUN_CASES = [
     pytest.param(
         CALL_THROUGH_A_RELATIVE_NAME, "zzfn", id="call-through-a-relative-name"
     ),
+    pytest.param(DUAL_MODE_IMPORT, None, id="dual-mode-import"),
+    pytest.param(TOOL_NOTHING_IMPORTS, None, id="tool-nothing-imports"),
+    pytest.param(PACKAGE_ADDS_ITS_OWN_FOLDER, None, id="package-adds-its-own-folder"),
+    pytest.param(
+        SCRIPT_FOLDER_ALSO_ON_PYTHONPATH,
+        "zzfroma",
+        id="script-folder-also-on-pythonpath",
+    ),
+    pytest.param(
+        FRONT_OF_SYS_PATH_BEATS_THE_SCRIPT_FOLDER,
+        "zzfromlib",
+        id="front-of-sys-path-beats-the-script-folder",
+    ),
+    pytest.param(
+        APPENDED_FOLDERS_IN_STATEMENT_ORDER,
+        "zzfromfirst",
+        id="appended-folders-in-statement-order",
+    ),
 ]
 
 
@@ -748,12 +863,14 @@ def test_veny_would_install_exactly_what_a_real_run_of_the_script_dies_for(
     PYTHONPATH, in a real run started as the `veny` command.
 
     Concrete bugs this catches: sending a relative import to PyPI under its
-    bare name; letting a relative import's name, or a file that merely sits
-    beside the importing module, satisfy an absolute import Python cannot
-    resolve; never reading a sub-package reached only through a relative
-    import; and reading a namesake Python would not import, then installing
-    for it. Each ends with the script dead on an import after veny reported
-    success, or with a package installed that nothing needs.
+    bare name; letting a relative import's name satisfy an absolute import
+    Python cannot resolve; never reading a sub-package reached only through a
+    relative import; reading a namesake Python would not import, then
+    installing for it, because the path folders were searched in the wrong
+    order; and asking PyPI for a sibling that an absolute import inside a
+    package names but never needs. Each ends with the script dead on an
+    import after veny reported success, with a package installed that
+    nothing needs, or with veny refusing a script plain Python runs.
 
     Expected values: `dies_for` is pinned by hand per layout and checked
     against a real run of the script under this interpreter, which either

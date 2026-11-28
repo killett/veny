@@ -116,7 +116,7 @@ def find_imports_in_script(
 
     The scan is mutated in place rather than returned: analysis/scan.py only
     ever calls .add / .append / `d[k] = v` on it and never rebinds a field,
-    and it walks the script's local modules relying on all eight fields
+    and it walks the script's local modules relying on all nine fields
     accumulating across that walk.
 
     Seeding is why the scan is passed in rather than built here. `run` puts
