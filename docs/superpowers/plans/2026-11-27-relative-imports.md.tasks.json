@@ -28,7 +28,7 @@
     {
       "id": 4,
       "subject": "Task 4: Absolute imports use the path folders only",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** `process_import` resolves an absolute import against the path\nfolders and nowhere else, a package before a module inside one folder; and\nthe two \"beside the script\" lists name only what sits in the script's own\nfolder.\n\n**Files:**\n- Modify: `tests/test_import_discovery.py` — one import, four new tests\n- Modify: `src/veny/analysis/imports.py` — `process_import` only\n- Modify: `src/veny/analysis/scan.py` — one new function and its call\n- Modify: `src/veny/analysis/scan_state.py` — two docstring entries\n- Modify: `tests/test_local_module_rules.py` — the last two marks and the\n  `_not_yet` helper deleted\n- Modify: `PROGRESS.md` — **Next action**, `Task 4 of` → `Task 5 of`\n\n**Acceptance Criteria:**\n- [ ] Before the code changes, `tests/test_import_discovery.py` ends\n  `4 failed, 40 passed`; after, `44 passed`.\n- [ ] `process_import` no longer looks beside the importing file, and neither\n  `samedir_files` nor `subfolders` is written anywhere but\n  `_record_what_sits_beside_the_script`:\n  `rg -n \"samedir_files|subfolders\" src/veny/analysis/imports.py`\n  prints nothing.\n- [ ] `tests/test_local_module_rules.py` has no `xfail` and no `_not_yet`,\n  and ends `31 passed`.\n- [ ] The five mutations in Step 9 each fail the test named for them.\n- [ ] The full suite ends `606 passed`; mypy stays at 22.\n\n**Verify:** `pixi run python -m pytest -q tests/test_import_discovery.py tests/test_local_module_rules.py` → `75 passed`\n\n```json:metadata\n{\"files\": [\"tests/test_import_discovery.py\", \"src/veny/analysis/imports.py\", \"src/veny/analysis/scan.py\", \"src/veny/analysis/scan_state.py\", \"tests/test_local_module_rules.py\", \"PROGRESS.md\"], \"verifyCommand\": \"pixi run python -m pytest -q tests/test_import_discovery.py tests/test_local_module_rules.py\", \"acceptanceCriteria\": [\"Before the code changes, `tests/test_import_discovery.py` ends `4 failed, 40 passed`; after, `44 passed`.\", \"`process_import` no longer looks beside the importing file, and neither `samedir_files` nor `subfolders` is written anywhere but `_record_what_sits_beside_the_script`: `rg -n \\\"samedir_files|subfolders\\\" src/veny/analysis/imports.py` prints nothing.\", \"`tests/test_local_module_rules.py` has no `xfail` and no `_not_yet`, and ends `31 passed`.\", \"The five mutations in Step 9 each fail the test named for them.\", \"The full suite ends `606 passed`; mypy stays at 22.\"], \"modelTier\": \"standard\"}\n```",
       "blockedBy": [
         3
@@ -44,5 +44,5 @@
       ]
     }
   ],
-  "lastUpdated": "2026-11-27T17:15:00Z"
+  "lastUpdated": "2026-11-27T17:35:00Z"
 }
