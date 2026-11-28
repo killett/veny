@@ -44,22 +44,40 @@ gotchas ledger.
   | **4b** `docs/superpowers/plans/2026-08-21-last-used-persistence.md` (executed, complete on branch `last-used-persistence`) | The `LastUsed` persistence change (design amendment 9), which breaks the `ek.Options` coupling and deletes `run_options.py`, the `cli.Options` re-export, `pathlibcutoff` and its two readers, and the test references in both spellings. Also deletes `json_types.py` and the pickle `PATHLIB_CUTOFF`, and stops `find_match_dir_in_cache` mutating the `argparse.Namespace` (user rulings, 2026-08-21). |
   | **4c** `docs/superpowers/plans/2026-08-23-behaviour-changes-4c.md` (executed, complete on branch `behaviour-changes-4c`) | The remaining behaviour changes: the in-virtualenv guard (USER RULING 2026-08-20), `--feeling-lucky`'s missing signal normalization, latent defects 1 and 3, and the residual dead arguments. |
 
-**Next action:** nothing is in progress. **The push and the 0.2.5 release
-wait for the owner** (`RELEASING.md`). Branch `local-module-rules` was
-merged to `main` at `d91a65a` on 2026-11-27 (a `--no-ff` merge, on the
-owner's instruction; branch deleted after merging). It brought both plans:
-`docs/superpowers/plans/2026-11-26-local-module-rules.md` (six tasks, one
-fix wave) and `docs/superpowers/plans/2026-11-27-relative-imports.md` (five
-tasks, the whole-branch review and its one fix wave, `bbbe849`). The
-regression (the earlier design's item 10) is closed. Row 8 is not: the
-review found that closing it sent a user's own module to PyPI in six
-everyday layouts, so a sibling of the importing file is again taken as the
-user's own, now as a last resort and with a warning. That ruling was made
-during execution and the owner merged with it in place (see Cross-cutting
-decisions). Gates on `main` after the merge: `622 passed, 1 xfailed` (row
-8), ruff clean, mypy at 22. Nothing after `52b0a20` (`origin/main`, fetched
-2026-11-27) is pushed, and nothing here is released. The
-2026-10-21/22 hygiene pass (below) is merged to `main` at `a02d578`.
+**Next action:** nothing is in progress. **veny 0.2.5 is released
+(2026-11-28)** and `main` is pushed. What the work leaves open is under
+Deferred items and in the two designs' "Not fixed here". The GitHub Release
+for v0.2.5 carries only the generated changelog link, because the work went
+in by direct push and not by pull request; hand-written notes are the
+owner's to ask for.
+
+**veny 0.2.5 is released (2026-11-28)** with the local-module rules and the
+relative-import fix (block below):
+- Branch `local-module-rules` merged to `main` at `d91a65a` on 2026-11-27 (a
+  `--no-ff` merge, on the owner's instruction; branch deleted after
+  merging). It brought both plans:
+  `docs/superpowers/plans/2026-11-26-local-module-rules.md` (six tasks, one
+  fix wave) and `docs/superpowers/plans/2026-11-27-relative-imports.md`
+  (five tasks, the whole-branch review and its one fix wave, `bbbe849`).
+- The regression (the earlier design's item 10) is closed. Row 8 is not: a
+  sibling of the importing file is still taken as the user's own, now as a
+  last resort and with a warning. That ruling was made during execution and
+  the owner merged with it in place (see Cross-cutting decisions).
+- `main` pushed at `b4d720a`; `test.yml` green on ubuntu 3.12 and 3.13 and
+  macOS 3.13, each `622 passed, 1 xfailed`. That was the first CI run of
+  this work: the branch itself was never pushed.
+- Bump at `c12f21c`, `test.yml` green again, tagged `v0.2.5`. `pixi run
+  build` gave `veny-0.2.5-py3-none-any.whl` and `veny-0.2.5.tar.gz` before
+  the tag was pushed.
+- The release workflow is green (build and publish), and the GitHub Release
+  has been cut.
+- Verified from PyPI with `uv tool run --refresh --from veny==0.2.5 veny
+  --version` (`veny 0.2.5`, with emmykit 0.7.0), and by running the
+  published veny on the live-run layout described in the block below: it
+  installed PyYAML only, gave the sibling warning once, and printed
+  `42 {'merged': True}`.
+
+The 2026-10-21/22 hygiene pass (below) is merged to `main` at `a02d578`.
 veny 0.2.3,
 the emmykit 0.7.0 bridge (below), is released:
 - PR #1 merged at `258bc74`, with CI green.
@@ -125,7 +143,7 @@ record, kept for its decisions and gotchas.
 Future releases need only: bump `__version__` in `src/veny/__init__.py`,
 commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
 
-### Local modules by Python's rules (2026-11-26): merged to `main` at `d91a65a` (2026-11-27), not pushed or released
+### Local modules by Python's rules (2026-11-26): merged to `main` at `d91a65a` (2026-11-27), released as 0.2.5 (2026-11-28)
 
 - Design doc: `docs/superpowers/specs/2026-11-26-local-module-rules-design.md`
   (approved 2026-11-26, amended during execution). It carries the
@@ -185,9 +203,9 @@ commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
   `measure_layouts.py`, which runs a layout through Python and through veny
   and prints both answers. Each folder belongs to its plan; a new plan gets
   its own.
-- Release: not done. `README.md`
-  already says "from 0.2.5"; the bump, tag and release follow `RELEASING.md`
-  when the owner asks.
+- Release: 0.2.5, on 2026-11-28 (bump `c12f21c`, tag `v0.2.5`), on the
+  owner's instruction; the steps and their checks are at the top of Current
+  work.
 - Origin: the deferred item "custom-module pickles left by the single-file
   veny steer the packaged one" (2026-11-25) became active work and moved into
   the design doc. An earlier attempt that only deleted the cache was discarded

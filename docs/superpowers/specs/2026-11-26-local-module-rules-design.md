@@ -3,7 +3,8 @@
 **Status:** approved 2026-11-26 and implemented on branch
 `local-module-rules`, with the one regression it had (see "Not fixed here",
 item 10) fixed on 2026-11-27, and amendments marked where they were made.
-Merged to `main` at `d91a65a` on 2026-11-27.
+Merged to `main` at `d91a65a` on 2026-11-27 and released as 0.2.5 on
+2026-11-28.
 Parts 1, 3 and 4 follow the direction the owner approved in conversation
 that day. Part 2 was found while writing this document, and the owner ruled
 it in; see "Rulings" at the end.
@@ -377,7 +378,7 @@ re-derive it:
   the name as item 2 of "Not fixed here" describes, with the Part 3 warning.
 
 This would ship as 0.2.5. The release follows `RELEASING.md` and is a
-separate, owner-triggered step.
+separate, owner-triggered step. (It shipped as 0.2.5 on 2026-11-28.)
 
 ## Documentation
 
