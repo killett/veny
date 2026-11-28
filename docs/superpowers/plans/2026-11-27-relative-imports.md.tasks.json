@@ -19,7 +19,7 @@
     {
       "id": 3,
       "subject": "Task 3: Record and follow relative imports",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** The collector resolves every relative import against the file that\nholds it and records the target's module key; the scan reads the target; the\ncall graph follows calls through the names the import binds. A relative\nimport never becomes a name veny looks up.\n\n**Files:**\n- Modify: `tests/test_relative_imports.py` — new helpers, fifteen new tests\n- Modify: `src/veny/analysis/scan_state.py` — one field, two docstring entries\n- Modify: `src/veny/analysis/imports.py` — module docstring, `_attribute_of`,\n  `visit_ImportFrom`, three new collector methods, two one-line changes\n- Modify: `src/veny/analysis/call_graph.py` — one branch, one docstring\n- Modify: `src/veny/analysis/scan.py` — two lookups, one docstring line\n- Modify: `tests/test_local_module_rules.py` — six `_not_yet(\"Task 3\")` lines\n  deleted\n- Modify: `PROGRESS.md` — **Next action**, `Task 3 of` → `Task 4 of`\n\n**Acceptance Criteria:**\n- [ ] Before the code changes, `tests/test_relative_imports.py` ends\n  `21 failed, 14 passed`; after, `35 passed`.\n- [ ] `scan.custom_modules` never holds a name that came from a relative\n  import (pinned by three of the new tests).\n- [ ] The six differential cases marked `_not_yet(\"Task 3\")` pass with their\n  marks deleted; the two marked `_not_yet(\"Task 4\")` still fail as expected.\n- [ ] The sixteen mutations in Step 12 each fail the test named for them.\n- [ ] The full suite ends `600 passed, 2 xfailed`; mypy stays at 22.\n\n**Verify:** `pixi run python -m pytest -q tests/test_relative_imports.py tests/test_local_module_rules.py` → `64 passed, 2 xfailed`\n\n```json:metadata\n{\"files\": [\"tests/test_relative_imports.py\", \"src/veny/analysis/scan_state.py\", \"src/veny/analysis/imports.py\", \"src/veny/analysis/call_graph.py\", \"src/veny/analysis/scan.py\", \"tests/test_local_module_rules.py\", \"PROGRESS.md\"], \"verifyCommand\": \"pixi run python -m pytest -q tests/test_relative_imports.py tests/test_local_module_rules.py\", \"acceptanceCriteria\": [\"Before the code changes, `tests/test_relative_imports.py` ends `21 failed, 14 passed`; after, `35 passed`.\", \"`scan.custom_modules` never holds a name that came from a relative import (pinned by three of the new tests).\", \"The six differential cases marked `_not_yet(\\\"Task 3\\\")` pass with their marks deleted; the two marked `_not_yet(\\\"Task 4\\\")` still fail as expected.\", \"The sixteen mutations in Step 12 each fail the test named for them.\", \"The full suite ends `600 passed, 2 xfailed`; mypy stays at 22.\"], \"modelTier\": \"frontier\"}\n```",
       "blockedBy": [
         2
@@ -44,5 +44,5 @@
       ]
     }
   ],
-  "lastUpdated": "2026-11-27T16:45:00Z"
+  "lastUpdated": "2026-11-27T17:15:00Z"
 }
