@@ -246,6 +246,24 @@ def _process_queue(
         )
 
 
+def _record_what_sits_beside_the_script(scan: ImportScan, script_dir: Path) -> None:
+    """Fill the two lists the report prints about the script's own folder.
+
+    Args:
+        scan: The finished scan. Reads custom_modules; appends to
+            samedir_files and subfolders.
+        script_dir: The script's folder, resolved.
+    """
+    for name, path in scan.custom_modules.items():
+        module_file = _module_file(path)
+        if module_file is None or path.parent != script_dir:
+            continue
+        if module_file == path:
+            scan.samedir_files.append(path)
+        else:
+            scan.subfolders.append(name)
+
+
 def _alias_map(scan: ImportScan) -> dict[str, str]:
     """Map each local module's import name to its module key.
 
@@ -441,4 +459,5 @@ def find_imports_in_script(
                 # If not a local module, add to scan.all_imports
                 scan.all_imports.add(import_name)
 
+    _record_what_sits_beside_the_script(scan, script_dir)
     return scan

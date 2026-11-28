@@ -17,8 +17,10 @@ class ImportScan:
                                folder that provides it. A relative import
                                is never entered here.
         loaded_custom_modules: Names resolved to a local module.
-        samedir_files:         Local files found beside the script.
-        subfolders:            Package subfolders found under the script.
+        samedir_files:         The user's own module files in the script's
+                               folder.
+        subfolders:            The names of the user's own packages in the
+                               script's folder.
         sys_path_hints:        Folders whose top level Python searches for the
                                script, in the order veny searches them: the
                                script's own, PYTHONPATH's, then those the

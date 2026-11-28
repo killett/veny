@@ -574,13 +574,6 @@ CALL_THROUGH_A_RELATIVE_NAME = Layout(
 )
 
 
-def _not_yet(task: str) -> pytest.MarkDecorator:
-    """Mark a case today's veny gets wrong; the named task removes the mark."""
-    return pytest.mark.xfail(
-        strict=True, raises=AssertionError, reason=f"fixed by {task}"
-    )
-
-
 CASES = [
     pytest.param(BESIDE_THE_SCRIPT, "command", id="beside-the-script"),
     pytest.param(PACKAGE_BESIDE_THE_SCRIPT, "command", id="package-beside-the-script"),
@@ -656,7 +649,6 @@ CASES = [
         SIBLING_INSIDE_A_PACKAGE,
         "command",
         id="row8-sibling-inside-a-package",
-        marks=_not_yet("Task 4"),
     ),
     pytest.param(
         RELATIVE_COMPILED_SIBLING,
@@ -738,7 +730,6 @@ RUN_CASES = [
         SCRIPT_FOLDER_BEATS_A_HELPERS_SIBLING,
         "zzfroma",
         id="script-folder-beats-a-helpers-sibling",
-        marks=_not_yet("Task 4"),
     ),
     pytest.param(
         CALL_THROUGH_A_RELATIVE_NAME, "zzfn", id="call-through-a-relative-name"

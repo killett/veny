@@ -2,6 +2,7 @@
 
 import argparse
 import contextlib
+import importlib.machinery
 import logging
 import os
 import sys
@@ -1118,3 +1119,164 @@ def test_an_empty_path_entry_is_the_directory_the_run_was_started_from(
 
     assert scan.all_imports == set()
     assert scan.custom_modules == {"zzcwd": launch / "zzcwd.py"}
+
+
+def test_a_module_beside_a_module_inside_a_package_is_out_of_reach(
+    tmp_path: Path,
+) -> None:
+    """Inside a package, `import zzsibling` is not the file beside the importing module.
+
+    Behaviour under test: where process_import looks for an absolute import
+    -- the top of the path folders, and nowhere else.
+
+    Concrete bug this catches: looking beside whichever file holds the
+    import. Python resolves `import zzsibling` against sys.path, and pkg/ is
+    not on it, so the run dies with ModuleNotFoundError unless a package
+    provides the name. veny took pkg/zzsibling.py for it and skipped the
+    install.
+    """
+    project = tmp_path / "proj"
+    (project / "pkg").mkdir(parents=True)
+    (project / "pkg" / "__init__.py").write_text("X = 1\n")
+    (project / "pkg" / "mod.py").write_text("import zzsibling\n")
+    (project / "pkg" / "zzsibling.py").write_text("# unrelated\n")
+    script = project / "s.py"
+    script.write_text("import pkg.mod\n\nprint(pkg.mod)\n")
+
+    scan = _scan(script, {})
+
+    assert scan.all_imports == {"zzsibling"}
+    assert "zzsibling" not in scan.custom_modules
+
+
+def test_the_scripts_folder_beats_a_module_beside_the_importing_helper(
+    tmp_path: Path,
+) -> None:
+    """A helper's `import zzx` is the zzx.py beside the script, not the one beside the helper.
+
+    Behaviour under test: that an absolute import is resolved the same way
+    whichever file holds it -- through the path folders, in order, with the
+    script's own folder first.
+
+    Concrete bug this catches: trying the importing file's folder first. The
+    helper sits in a PYTHONPATH folder that also holds a zzx.py, but Python
+    reaches the script's folder first and never opens that one; veny read
+    both and installed for both.
+
+    Expected values: zzfroma alone, which the script's zzx.py imports.
+    """
+    hinted = tmp_path / "hinted"
+    hinted.mkdir()
+    (hinted / "helper.py").write_text("import zzx\n")
+    (hinted / "zzx.py").write_text("import zzfromb\n")
+    project = tmp_path / "proj"
+    project.mkdir()
+    (project / "zzx.py").write_text("import zzfroma\n")
+    script = project / "s.py"
+    script.write_text("import helper\n\nprint(helper)\n")
+    scan = ImportScan(sys_path_hints=[hinted])
+
+    pipeline.find_imports_in_script(
+        _a_settings(cwd=project, rawlog=True),
+        scan,
+        script,
+        is_stdlib=stdlib_index.for_running_interpreter().__contains__,
+    )
+
+    assert scan.custom_modules["zzx"] == project / "zzx.py"
+    assert scan.all_imports == {"zzfroma"}
+
+
+def test_a_package_beats_a_module_of_the_same_name_in_one_path_folder(
+    tmp_path: Path,
+) -> None:
+    """With zzboth/__init__.py and zzboth.py side by side, veny reads the package.
+
+    Behaviour under test: the order of process_import's two lookups inside
+    one path folder.
+
+    Concrete bug this catches: trying the module first. Python imports the
+    package, so veny would install what zzboth.py imports and miss what the
+    package does.
+
+    Expected value: taken from Python's own finder for the folder
+    (importlib.machinery.FileFinder), not assumed; then zzfrompkg alone,
+    which the package's __init__.py imports.
+    """
+    project = tmp_path / "proj"
+    (project / "zzboth").mkdir(parents=True)
+    (project / "zzboth" / "__init__.py").write_text("import zzfrompkg\n")
+    (project / "zzboth.py").write_text("import zzfrommod\n")
+    script = project / "s.py"
+    script.write_text("import zzboth\n\nprint(zzboth)\n")
+    finder = importlib.machinery.FileFinder(
+        os.fspath(project),
+        (importlib.machinery.SourceFileLoader, importlib.machinery.SOURCE_SUFFIXES),
+    )
+    spec = finder.find_spec("zzboth")
+    assert spec is not None and spec.origin is not None
+    assert Path(spec.origin) == project / "zzboth" / "__init__.py"
+
+    scan = _scan(script, {})
+
+    assert scan.custom_modules["zzboth"] == Path(spec.origin).parent
+    assert scan.all_imports == {"zzfrompkg"}
+
+
+def test_only_what_sits_in_the_scripts_folder_is_reported_as_beside_it(
+    tmp_path: Path,
+) -> None:
+    """The two "beside the script" lists name the script's own folder's modules only.
+
+    Behaviour under test: what the scan puts in samedir_files and
+    subfolders, which the report prints as "Imported files in the same
+    directory as the script" and "Imported subfolders".
+
+    Concrete bug this catches: listing whatever was found beside any
+    importing file, which is how the lists were filled while the scan looked
+    there: pkg/zzinner.py and pkg/zzinnerpkg, inside a package, were
+    reported as beside the script. Also caught: listing a module found in
+    another path folder, and listing a compiled module or a folder without
+    __init__.py, which are the user's own but are not files or packages the
+    scan read. The run's directory is neither folder, so taking it for the
+    script's cannot pass.
+    """
+    project = tmp_path / "proj"
+    hinted = tmp_path / "hinted"
+    elsewhere = tmp_path / "elsewhere"
+    for folder in (
+        project / "pkg" / "zzinnerpkg",
+        project / "zzns",
+        hinted / "zzhintedpkg",
+        elsewhere,
+    ):
+        folder.mkdir(parents=True)
+    (project / "beside.py").write_text("X = 1\n")
+    (project / "pkg" / "__init__.py").write_text("X = 1\n")
+    (project / "pkg" / "mod.py").write_text("import zzinner\nimport zzinnerpkg\n")
+    (project / "pkg" / "zzinner.py").write_text("X = 1\n")
+    (project / "pkg" / "zzinnerpkg" / "__init__.py").write_text("X = 1\n")
+    (project / "zzext.abi3.so").write_bytes(b"")
+    (project / "zzns" / "mod.py").write_text("X = 1\n")
+    (hinted / "zzhinted.py").write_text("X = 1\n")
+    (hinted / "zzhintedpkg" / "__init__.py").write_text("X = 1\n")
+    script = project / "s.py"
+    script.write_text(
+        "import beside\n"
+        "import pkg.mod\n"
+        "import zzext\n"
+        "import zzhinted\n"
+        "import zzhintedpkg\n"
+        "from zzns import mod\n"
+    )
+    scan = ImportScan(sys_path_hints=[hinted])
+
+    pipeline.find_imports_in_script(
+        _a_settings(cwd=elsewhere, rawlog=True),
+        scan,
+        script,
+        is_stdlib=stdlib_index.for_running_interpreter().__contains__,
+    )
+
+    assert scan.samedir_files == [project / "beside.py"]
+    assert scan.subfolders == ["pkg"]

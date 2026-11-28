@@ -215,7 +215,27 @@ def process_import(
     *,
     is_stdlib: Callable[[str], bool],
 ) -> bool:
-    """Process an import by checking if it's a local custom module or a standard import, and handle it accordingly."""
+    """Decide whether an absolute import names the user's own module.
+
+    Python resolves an absolute import against sys.path, wherever the
+    importing file sits. So the name is looked for at the top of the path
+    folders and nowhere else: the script's own folder, PYTHONPATH's, then
+    those the script adds. A relative import never comes here; the
+    collector resolves it against the importing file.
+
+    Args:
+        scan: The scan to record the verdict in. Reads sys_path_hints and
+            submodule_names; fills custom_modules and loaded_custom_modules.
+        module_name: The top-level name being imported.
+        file_path: The file that holds the import. Only its name is used:
+            a file's import of its own name is left unresolved.
+        is_stdlib: Predicate returning True for standard-library names.
+
+    Returns:
+        True when the name is the user's own module, package, compiled
+        module or folder. False for a standard-library name, and for a name
+        that has to come from an installed package.
+    """
     if is_stdlib(module_name):
         scan.seen_stdlib_imports.add(module_name)
         if logging.getLogger().isEnabledFor(logging.DEBUG):
@@ -227,7 +247,6 @@ def process_import(
     if logging.getLogger().isEnabledFor(logging.DEBUG):
         logging.debug("Processing import: %s from file %s", module_name, file_path)
 
-    base_dir = file_path.parent
     module_path_str = module_name.replace(".", os.sep)
 
     # Avoid loopback to the same file
@@ -237,37 +256,6 @@ def process_import(
         return False
     if logging.getLogger().isEnabledFor(logging.DEBUG):
         logging.debug("Constructed module path: %s", module_path_str)
-
-    # Check if the import is a .py file in the same directory
-    potential_file_path = (base_dir / f"{module_path_str}.py").expanduser().resolve()
-    if (
-        ek.safe_is_file(potential_file_path)
-        and potential_file_path not in scan.samedir_files
-    ):
-        scan.custom_modules[module_name] = potential_file_path
-        scan.loaded_custom_modules.add(module_name)
-        scan.samedir_files.append(potential_file_path)
-        if logging.getLogger().isEnabledFor(logging.DEBUG):
-            logging.debug("Added same directory file: %s", potential_file_path)
-        return True
-
-    # Check if the import is a package (directory with __init__.py)
-    potential_dir_path = (base_dir / module_path_str).expanduser().resolve()
-    if logging.getLogger().isEnabledFor(logging.DEBUG):
-        logging.debug("Constructed potential directory path: %s", potential_dir_path)
-    if (
-        ek.safe_is_dir(potential_dir_path)
-        and ek.safe_is_file(potential_dir_path / "__init__.py")
-        and module_path_str not in scan.subfolders
-    ):
-        scan.custom_modules[module_name] = potential_dir_path
-        scan.loaded_custom_modules.add(module_name)
-        if logging.getLogger().isEnabledFor(logging.DEBUG):
-            logging.debug("Resolved local package to: %s", potential_dir_path)
-        scan.subfolders.append(module_path_str)
-        if logging.getLogger().isEnabledFor(logging.DEBUG):
-            logging.debug("Added subfolder: %s", module_path_str)
-        return True
 
     # Check if this module is in the custom_modules dictionary.
     if module_name in scan.custom_modules:
@@ -283,6 +271,18 @@ def process_import(
     # --- then the top of each path folder: the script's own, PYTHONPATH's,
     # --- and those the script adds
     for root in scan.sys_path_hints:
+        # Look for a package dir with __init__.py first: within one folder
+        # Python takes a package over a module of the same name.
+        pkg = (root / module_path_str).expanduser().resolve()
+        if ek.safe_is_dir(pkg) and ek.safe_is_file(pkg / "__init__.py"):
+            scan.custom_modules[module_name] = pkg
+            scan.loaded_custom_modules.add(module_name)
+            if logging.getLogger().isEnabledFor(logging.DEBUG):
+                logging.debug(
+                    "Resolved via sys.path hint (package): %s → %s", module_name, pkg
+                )
+            return True
+
         # Look for a single-file module
         candidate = (root / f"{module_path_str}.py").expanduser().resolve()
         if ek.safe_is_file(candidate):
@@ -294,22 +294,8 @@ def process_import(
                 )
             return True
 
-        # Look for a package dir with __init__.py
-        pkg = (root / module_path_str).expanduser().resolve()
-        if ek.safe_is_dir(pkg) and ek.safe_is_file(pkg / "__init__.py"):
-            scan.custom_modules[module_name] = pkg
-            scan.loaded_custom_modules.add(module_name)
-            if logging.getLogger().isEnabledFor(logging.DEBUG):
-                logging.debug(
-                    "Resolved via sys.path hint (package): %s → %s", module_name, pkg
-                )
-            return True
-
-    # Nothing with source to read, beside the importing file or at the top of
-    # any path folder. Two kinds of module have none. Both are looked for only
-    # in the path folders, which is where Python looks: an import inside a
-    # package cannot reach something that merely sits beside the importing
-    # module.
+    # Nothing with source to read at the top of any path folder. Two kinds of
+    # module have none, and they are looked for in the same folders.
     for root in scan.sys_path_hints:
         compiled = _compiled_module(root, module_path_str)
         if compiled is not None:
