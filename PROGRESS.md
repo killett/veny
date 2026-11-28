@@ -44,13 +44,18 @@ gotchas ledger.
   | **4b** `docs/superpowers/plans/2026-08-21-last-used-persistence.md` (executed, complete on branch `last-used-persistence`) | The `LastUsed` persistence change (design amendment 9), which breaks the `ek.Options` coupling and deletes `run_options.py`, the `cli.Options` re-export, `pathlibcutoff` and its two readers, and the test references in both spellings. Also deletes `json_types.py` and the pickle `PATHLIB_CUTOFF`, and stops `find_match_dir_in_cache` mutating the `argparse.Namespace` (user rulings, 2026-08-21). |
   | **4c** `docs/superpowers/plans/2026-08-23-behaviour-changes-4c.md` (executed, complete on branch `behaviour-changes-4c`) | The remaining behaviour changes: the in-virtualenv guard (USER RULING 2026-08-20), `--feeling-lucky`'s missing signal normalization, latent defects 1 and 3, and the residual dead arguments. |
 
-**Next action:** **the whole-branch review of `local-module-rules`**, then
-the owner decides on the merge and on releasing 0.2.5 (`RELEASING.md`). The
-relative-import fix is complete: all five tasks of
-`docs/superpowers/plans/2026-11-27-relative-imports.md` are on the branch,
-which closes the regression (the earlier design's item 10) and row 8. The
-suite ends `606 passed` with no expected failures; mypy is at 22. Nothing
-is merged, pushed or released.
+**Next action:** **the owner reviews the rulings made while
+`docs/superpowers/plans/2026-11-27-relative-imports.md` was executed**,
+listed in that plan under "Whole-branch review and fix wave", then decides
+on the merge and on releasing 0.2.5 (`RELEASING.md`). All five tasks, the
+whole-branch review and its one fix wave (`bbbe849`) are on branch
+`local-module-rules`. The regression (the earlier design's item 10) is
+closed. Row 8 is not: the review found that closing it sent a user's own
+module to PyPI in six everyday layouts, so a sibling of the importing file
+is again taken as the user's own, now as a last resort and with a warning.
+That ruling was made during execution, without the owner. The suite ends
+`622 passed, 1 xfailed` (row 8); mypy is at 22. Nothing is merged, pushed or
+released.
 All six tasks of
 `docs/superpowers/plans/2026-11-26-local-module-rules.md` and one fix wave
 are on that branch, unmerged and unreleased. The
@@ -129,27 +134,41 @@ commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
   here": sixteen items, the canonical list of what this work leaves wrong.
 - Branch: `local-module-rules`, off `main` at `13fb979`. It holds the design
   doc, the plan, the six tasks, one fix round (Task 5) and one fix wave
-  (`912d060`).
+  (`912d060`); then the relative-imports design, its plan, that plan's five
+  tasks and its own fix wave (`bbbe849`).
 - Plan: `docs/superpowers/plans/2026-11-26-local-module-rules.md`, all six
   tasks complete; its last section lists every correction made during
   execution. The suite is 501 → 558 passed, with one strict expected failure
   left: differential row 8, the stray file inside a package, which the
-  design leaves for a follow-up. mypy is at 22, one below its old ceiling.
-- **The regression is closed** (design item 10), and so is row 8 (item 1).
-  Inside a package, `from .zzsub import helpers` with no
-  `pkg/zzsub/__init__.py` was sent to PyPI after the fix wave. The scanner
-  now tells a relative import from an absolute one: a relative import is
-  resolved against the importing file's own package and recorded under the
-  file it reads, never under a name; an absolute import is resolved against
-  the path folders only.
+  design leaves for a follow-up. (The follow-up narrowed row 8 and did not
+  close it; see the next bullet.) mypy is at 22, one below its old ceiling.
+- **The regression is closed** (design item 10). **Row 8 (item 1) is
+  narrowed, not closed.** Inside a package, `from .zzsub import helpers`
+  with no `pkg/zzsub/__init__.py` was sent to PyPI after the fix wave. The
+  scanner now tells a relative import from an absolute one: a relative
+  import is resolved against the importing file's own package and recorded
+  under the file it reads, never under a name; an absolute import is
+  resolved against the path folders first. The plan made that "the path
+  folders only", which closed row 8, and the whole-branch review then
+  measured six everyday layouts where that sends a user's own module to
+  PyPI: a dual-mode `try: from .x import f` / `except ImportError: from x
+  import f`, a tool in a package folder that nothing imports, a package that
+  adds its own folder to `sys.path`. So a name found on no path folder is
+  still taken for a sibling of the importing file, with a warning, and row 8
+  is a strict expected failure again.
 - **Design and plan for that fix:**
   `docs/superpowers/specs/2026-11-26-relative-imports-design.md` (approved
-  2026-11-27) and `docs/superpowers/plans/2026-11-27-relative-imports.md`,
-  all five tasks complete. The suite is 558 → 606 passed with no expected
-  failures left; mypy is at 22. What it leaves open is in that design's
-  "Not fixed here" and, for two measured gaps, in Deferred items: "A dotted
-  import is followed to its first component only" and "A file that imports
-  its own name is sent to PyPI".
+  2026-11-27, amended while planning and again after the whole-branch
+  review) and `docs/superpowers/plans/2026-11-27-relative-imports.md`, all
+  five tasks complete, plus one fix wave. The suite is 558 → 622 passed with
+  one expected failure, row 8; mypy is at 22. The plan's section
+  "Whole-branch review and fix wave" lists the rulings made during
+  execution, which the owner has not yet seen. What is left open is in the
+  design's "Not fixed here" and in Deferred items: "A dotted import is
+  followed to its first component only", "A file that imports its own name
+  is sent to PyPI", "A call into a module first reached from inside a
+  function is not followed" and "A call through a name a package re-exports
+  is not followed".
 - Scratch from the finished plan's run (ledger, briefs, reviews) is in the
   gitignored `.superpowers/sdd/2026-11-26-local-module-rules/`. It belongs to
   that plan; a new plan gets its own folder.
@@ -1841,6 +1860,14 @@ wiring rationale and for two Minors deliberately left unfixed.
   option, and add a one-line test that asserts the loaded module's
   `__file__` is inside the copy. Such a run needs `PYTHONPATH=src` as well
   only for `tests/test_import_guard.py`, whose child processes read it.
+- **`pixi run` from another directory cannot import veny.** The activation's
+  `PYTHONPATH` is the relative `src` (measured 2026-11-27: from `/tmp`,
+  `pixi run --manifest-path /workspace/pixi.toml python -c "import veny"`
+  ends in `ModuleNotFoundError`). To run veny on a layout outside the
+  repository, start the environment's interpreter directly with
+  `PYTHONPATH=/workspace/src`, or use the helpers in
+  `tests/test_local_module_rules.py` (`_build`, `_veny_would_install`),
+  which do that.
 - ~~veny's own types are serialized by `json_types.register_types()`, called
   at `src/veny/cli.py` module scope, not inside `main()`.~~ and
   ~~`alias_index.AliasIndex` is registered **encode-only** on purpose.~~ —
@@ -2530,12 +2557,46 @@ wiring rationale and for two Minors deliberately left unfixed.
     that imports `zzfromtop`: Python needs `zzfromtop`; veny asks for `zzx`
     and never reads the top-level file.
 
-  Deleting the guard (five lines) gave Python's answer on both in a scratch
-  copy of the finished fix, with the whole suite green: nothing else stops
-  the scan from looping, because a file already read is never queued again.
-  Left out of that plan because the approved design did not name it. A fix
-  wants two tests for the cases above, and `process_import`'s `file_path`
-  argument then has no reader left. **No owner.**
+  A third case, found by the whole-branch review the same day and the same
+  on `main`: `run.py` beside a package folder `run/`, with the script saying
+  `import run`. Python imports the package and needs what it imports; veny
+  asks PyPI for `run`.
+
+  Deleting the guard (five lines) gave Python's answer on the first two in a
+  scratch copy of the finished fix, with the whole suite green: nothing else
+  stops the scan from looping, because a file already read is never queued
+  again. Left out of that plan because the approved design did not name it.
+  A fix wants tests for the cases above. `process_import`'s `file_path`
+  argument keeps one reader, the last-resort lookup beside the importing
+  file. **No owner.**
+
+- **A call into a module first reached from inside a function is not
+  followed** (found by the whole-branch review of `local-module-rules`,
+  2026-11-27; the same on `main` at `13fb979`; in neither design). With a
+  script `def main(): import zzlib; zzlib.run()` followed by `main()`, and
+  `zzlib.run` importing `zzdeepneed` in its body, Python needs `zzdeepneed`
+  and veny installs nothing. The scan reads `zzlib.py` only after the calls
+  inside `main` were walked, then walks the new module's top level alone, so
+  the call into `run` is never followed (`analysis/scan.py`, the second
+  pass of `find_imports_in_script`; `call_graph.collect_used_imports` marks
+  the callee visited before its module has been read). The relative forms
+  inherit it: `def g(): from .zzsub import h; h()` and
+  `from . import zzsub; zzsub.h()` inside a function. The differential row
+  `relative-import-in-a-called-function` passes only because it never calls
+  what it imports. **No owner.**
+
+- **A call through a name a package re-exports is not followed** (same
+  review, same on `main`). Two measured cases, each with the needed package
+  imported inside the called function:
+  - `pkg/__init__.py` has `from .zzmod import g`; the script says
+    `from pkg import g` and calls `g()`. veny misses the import inside `g`.
+  - `from pkg import zzmod`, or `from .sub import mod` inside a package,
+    then `zzmod.f()`. veny misses the import inside `f`.
+
+  In both the call graph resolves the name to the package's `__init__.py`
+  and finds no such function there. They sit beside "A dotted import is
+  followed to its first component only", and a fix would likely take the
+  three together. **No owner.**
 
 - **Eight bugs found by the 2026-10-19 hygiene audit** -- **migrated** to
   `docs/superpowers/plans/2026-10-19-audit-bug-fixes.md`, which is now the one
@@ -4379,8 +4440,8 @@ wiring rationale and for two Minors deliberately left unfixed.
 - **What the local-module rules work leaves wrong** (2026-11-26) is listed
   once, in the design's "Not fixed here"
   (`docs/superpowers/specs/2026-11-26-local-module-rules-design.md`, items 1
-  to 16). Items 1 and 10 were closed on 2026-11-27 by the relative-import
-  fix, whose design
+  to 16). Item 10 was closed, and items 1 and 14 were narrowed, on
+  2026-11-27 by the relative-import fix, whose design
   (`docs/superpowers/specs/2026-11-26-relative-imports-design.md`) has a "Not
   fixed here" list of its own; the rest are limits with no owner. Not
   repeated here.
@@ -4400,6 +4461,19 @@ wiring rationale and for two Minors deliberately left unfixed.
 
 ## Open questions
 
-- None currently blocking. (The question of how to fix the regression on
-  `local-module-rules` was answered by the owner on 2026-11-26, and the fix
-  landed on 2026-11-27; see Current work.)
+- **Does the owner accept the last-resort ruling for row 8?** (2026-11-27;
+  it decides whether `local-module-rules` can merge as it stands.) The owner
+  approved "an absolute import is resolved only against the path folders".
+  The whole-branch review found that this sends a user's own module to PyPI
+  in six everyday layouts that 0.2.4 runs. The session executing the plan
+  ruled, without the owner, to keep the importing file's folder as a last
+  resort with a warning, which leaves row 8 open as a recorded limit. The
+  measurements and the reasoning are in
+  `docs/superpowers/specs/2026-11-26-relative-imports-design.md`, under
+  "Amendments after the whole-branch review"; every ruling of that execution
+  is in the plan's "Whole-branch review and fix wave". Reversing this one
+  means deleting the last-resort block in `process_import` and row 8's
+  `xfail`, and accepting the six layouts as a regression against 0.2.4.
+- (The earlier question, how to fix the regression on `local-module-rules`,
+  was answered by the owner on 2026-11-26, and that fix landed on
+  2026-11-27; see Current work.)

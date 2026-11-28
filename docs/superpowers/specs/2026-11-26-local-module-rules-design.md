@@ -73,8 +73,8 @@ first two helpers. The other two were found in review, where a stray
 `json.py` was reproduced running under both.)
 
 Row 8 has a third cause and is not fixed here; see "Not fixed here".
-(Closed on 2026-11-27 by the follow-up design; see the note under item 1
-there.)
+(Narrowed on 2026-11-27 by the follow-up design, not closed; see the note
+under item 1 there.)
 
 ### Why the tree search exists
 
@@ -105,7 +105,9 @@ veny installs nothing for a name only when one of these holds:
 2. It is the user's own: a module or package at the **top level** of a folder
    Python will search for this script. Those folders are the importing file's
    folder (unchanged), each `PYTHONPATH` folder, and each folder added by a
-   `sys.path` line veny can read (unchanged).
+   `sys.path` line veny can read (unchanged). (Since the follow-up design,
+   2026-11-27, the importing file's folder is searched last, not first, and
+   a hit there is reported with a warning.)
 3. The target interpreter already provides it, judged **without** the launch
    directory on the path.
 
@@ -235,9 +237,13 @@ Each of these is recorded so that it is a known limit and not a surprise.
    count as the user's. `process_import` looks beside the importing file, and
    relative imports (`from .x import y`) depend on that same lookup because
    the collector drops the import level. Fixing it means separating relative
-   from absolute imports in the scanner. **Closed 2026-11-27** by
-   `2026-11-26-relative-imports-design.md`: an absolute import is now
-   resolved against the path folders only.
+   from absolute imports in the scanner. **Narrowed 2026-11-27, not
+   closed.** `2026-11-26-relative-imports-design.md` first closed it, and its
+   whole-branch review reopened it because closing it sent a user's own
+   module to PyPI in everyday layouts. A name on a path folder now always
+   wins, and relative imports no longer use this lookup; but a name found on
+   no path folder is still taken for a sibling of the importing file, with a
+   warning. See that design's "Not fixed here", item 6.
 2. **Path lines veny cannot read.** A module in a folder added through a
    variable, `__file__`, `~`, `Path.home()` or an environment variable is not
    recognised. Of seven spellings tested, only a plain quoted path was read.
@@ -293,6 +299,11 @@ merge. The rest are limits.
 14. **Order of the folders a script adds.** They are searched after
     `PYTHONPATH` even when the script uses `sys.path.insert(0, ...)`, and
     folders added by two different modules are not in a fixed order.
+    **Narrowed 2026-11-27** by the follow-up design's fix wave: the folders
+    one module adds are searched in statement order, and
+    `sys.path.insert(0, ...)` puts a folder ahead of the script's own. Still
+    open: when a statement runs relative to the imports around it, and the
+    order between folders added by different modules.
 15. **Cost beside a large folder.** Looking for a compiled module lists the
     folder once per unresolved name: 30,000 files beside a script with 40
     external imports took a run from 1.3 s to 3.0 s.

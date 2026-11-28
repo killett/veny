@@ -2608,6 +2608,131 @@ so that a reviewer knows they were tried.
 | `_record_import`: also add to `top_level_imports` when inside a function | `…inside_a_function_belongs_to_that_function`, `…in_a_function_is_followed_only_when_it_is_called` |
 | `find_imports_in_script`: drop the call to `_record_what_sits_beside_the_script` | `…only_what_sits_in_the_scripts_folder_is_reported_as_beside_it`, `test_the_scan_records_the_local_files_folders_and_sys_path_it_followed` |
 
+## Whole-branch review and fix wave
+
+Added on 2026-11-27 by the session that executed the plan. The scratch
+ledger it is drawn from is deleted when the work is finished, so this
+section is the record.
+
+### What the review found
+
+The review covered the whole branch against `main` (`13fb979..2d6db72`) and
+measured about 45 layouts against plain Python, with a harness that runs any
+source tree. Its verdict was "ready to merge with fixes". The relative-import
+half was correct in every layout. The faults were all in what Task 4 did to
+absolute imports.
+
+- **C1, Critical.** With the lookup beside the importing file gone, an
+  absolute import of a sibling inside a package was sent to PyPI in six
+  layouts that plain Python, `main` and 0.2.4 all run: both orders of the
+  dual-mode `try`/`except ImportError` import, an `if __package__` guard, a
+  tool in a package folder that nothing imports (reached two ways), and a
+  package that puts its own folder on `sys.path` through `__file__`. A real
+  run of the first exited 1 with "Could not find a package that provides the
+  import zzhelper". This is a gap in the approved design, not a slip in the
+  code.
+- **I1, Important.** The script's folder did not lead the path folders when
+  `PYTHONPATH` already named it.
+- **I2, Important.** Folders a script adds were searched in alphabetical
+  order and after the script's folder, even for `sys.path.insert(0, ...)`.
+  With a module of one name in two folders veny read the wrong one, in three
+  layouts, two of which `main` got right.
+- **Minor.** Gaps that are the same on `main` and in neither design (below);
+  three comments that still said `ImportScan` has eight fields; missing
+  tests for the layouts above and for a cycle of relative imports. The
+  review also triaged the 17 Minor findings the task reviews had deferred:
+  none had to be fixed before merge, five should be.
+
+### Rulings made during execution
+
+The owner has seen none of these. Each ends with what it costs if it is
+wrong. Ruling 6 reverses part of what the owner approved.
+
+1. **Before Task 1: keep the `_scan` helper in
+   `tests/test_relative_imports.py`**, though it repeats about eight lines
+   of a helper in `tests/test_import_discovery.py`. Each test module here
+   owns its small helpers. Cost: one trivial dedup later.
+2. **Before Task 1: keep the dotted-import test's expected value
+   `{"zzinnertop"}`**, which is short of Python's answer by a recorded
+   limit. Its docstring names the limit and what must change when it is
+   lifted, and the assertion still fails on the bug it targets. Cost: a test
+   edit when depth is fixed.
+3. **Task 1: accept the implementer's commit message ("eight new cases")
+   over the plan's ("nine").** The plan miscounted. Cost: none.
+4. **Task 5: have the implementer correct three stale passages the plan had
+   not listed**, and record them as amendment 2 below. The task's goal was
+   that the records say what is true. Cost: a wording fix if one of the
+   sentences should have stayed as history.
+5. **Final review: package the code, not the documents.** The reviewer got
+   the whole branch's diff limited to `src/`, `tests/` and `README.md`, and
+   a second diff of this plan's range, and was told where the specs are. The
+   two plans alone are about 5,600 lines. Cost: an inconsistency in a
+   document the reviewer did not open goes unseen.
+6. **C1: keep "path folders first", and add the importing file's folder back
+   as a last resort.** A name found on no path folder but beside the
+   importing file is tied to that sibling, as it was before this work, and a
+   WARNING names both files. Row 8 goes back to being a recorded limit and a
+   strict expected failure. Reason: the scan cannot tell the six layouts
+   from row 8 without modelling which statements run, and by the owner's
+   own earlier calls, sending a user's module to PyPI blocked the merge
+   (item 10) while row 8 was "leave it". Cost: row 8, which the owner had
+   asked to close, stays open, with a warning. To undo it, delete the
+   last-resort block in `process_import` and row 8's `xfail`.
+7. **I1: fix.** The script's folder is moved to the head of the path
+   folders. Cost: none known.
+8. **I2: fix, not record.** Folders one module adds are searched in
+   statement order, and `sys.path.insert(0, ...)` puts a folder ahead of the
+   script's own. Measured clean before it went in. Cost:
+   `SysPathVisitor.paths` changes from a set to an ordered mapping, and five
+   existing assertions in `tests/test_imports.py` change with it. The first
+   design's item 14 is narrowed, not closed.
+9. **Deferred minors: follow the reviewer's triage.** Fixed in the wave:
+   `visit_Import` and `_register_import_name` use `_record_import`; the
+   `name` line of `_relative_key`'s docstring; a test that a cycle of
+   relative imports ends the scan; the "eight fields" comments. Fixed in the
+   records: the two `PROGRESS.md` bullets and amendment 2's wording. Left:
+   the rest, which are prose in test docstrings or cannot be reached today.
+   Cost: none.
+10. **Gaps that are the same on `main`: record, do not fix.** A call into a
+    module first reached from inside a function; a call through a name a
+    package re-exports, or through a module imported from a package; and
+    `run.py` beside a package `run/`. They are in `PROGRESS.md`'s Deferred
+    items. Cost: they stay open.
+11. **The records of the fix wave were written by the executing session, not
+    by the fix subagent**, because the rulings are its own to state. They
+    are in the range the re-review read. Cost: none if the re-review is
+    sound.
+
+### The fix wave
+
+One commit, `bbbe849`. It was built and measured in a scratch worktree
+first, and the commit is byte-identical to the measured patch.
+
+- With the new tests alone: `19 failed, 604 passed`.
+- With the code: `622 passed, 1 xfailed` (row 8). mypy stays at 22; ruff and
+  format are clean.
+- All of the review's layouts now give Python's answer except the gaps in
+  ruling 10 and two layouts Python itself refuses.
+- Twelve mutations of the new call sites each failed a named test:
+
+| Where | Change | A test that failed |
+|---|---|---|
+| `process_import`, last resort | level `1` → `2` | `…last_resort_and_is_said_out_loud` |
+| the same call | `file_path` → `file_path.parent` | the same test |
+| last resort | the name not tied to the sibling | the same test |
+| last resort | `logging.warning` → `logging.debug` | the same test |
+| `process_import` | the last resort tried before the path folders | `test_a_path_folder_beats_the_file_beside_the_importer` |
+| `find_imports_in_script` | the script's folder added only when absent | `…leads_even_when_pythonpath_names_it_later` |
+| `_analyze_module` | an `insert(0, …)` folder appended | `…put_at_the_front_of_sys_path_is_searched_first` |
+| `SysPathVisitor.visit_Call` | any constant first argument leads | `…keeps_statement_order_and_marks_what_leads` |
+| the same expression | no `isinstance` guard | the same test |
+| `_analyze_module` | added folders sorted | `…in_statement_order[zfirst-asecond]` |
+| `_put_first` | appends | `…leads_even_when_pythonpath_names_it_later` |
+| `_put_first` | keeps the old entry | the same test |
+
+The design carries the change in "Amendments after the whole-branch
+review".
+
 ## Execution amendments
 
 Corrections made while the plan was executed. Each was a defect in this
@@ -2620,10 +2745,16 @@ reports; it is complete.
    `RUN_CASES`, and marks seven of them. The eighth marked case, row 8, was
    already in the file. The implementer wrote "eight", and the commit
    carries that.
-2. **Task 5, three passages the plan did not list.** Task 5 named four places
-   that called the regression open. Three more said the same in other words
-   and were outside its check: the "What the local-module rules work leaves
-   wrong" bullet in `PROGRESS.md`'s Deferred items, the bullet under its Open
-   questions, and the sentence about row 8 in the earlier spec's Part 2. The
-   implementer found them by reading and they were corrected in a second
-   commit.
+2. **Task 5, three passages the plan did not list.** Task 5's acceptance
+   check had four matches. Three more passages said the same in other words
+   and were outside it: the "What the local-module rules work leaves wrong"
+   bullet in `PROGRESS.md`'s Deferred items, the bullet under its Open
+   questions, and the sentence about row 8 in the earlier spec's Problem
+   section. The implementer found them by reading and they were corrected
+   in a second commit. The note is at Task 5's Step 4.
+3. **Task 5's records were overtaken by the whole-branch review.** Task 5
+   wrote that row 8 was closed and that the suite ended `606 passed` with no
+   expected failure. The review's fix wave reopened row 8 as a recorded
+   limit, and the suite ends `622 passed, 1 xfailed`. The records were
+   corrected in the commit that added "Whole-branch review and fix wave".
+   Task 5's text above is left as it was executed.

@@ -5,7 +5,11 @@ The one decision the draft left open went the way it recommended; see "The
 owner's decision". Writing the plan amended three points, each marked where
 it applies and listed under "Amendments made while planning" at the end.
 Implemented on branch `local-module-rules` by
-`docs/superpowers/plans/2026-11-27-relative-imports.md` (2026-11-27).
+`docs/superpowers/plans/2026-11-27-relative-imports.md` (2026-11-27). The
+whole-branch review then changed Part 2: the importing file's folder is kept
+as a last resort, so row 4 is a recorded limit again and is not closed. That
+was decided while the plan was executed, **without the owner**; see
+"Amendments after the whole-branch review" at the end.
 **Scope:** how the scanner treats `from .x import y` and its relatives, and
 where it looks for an absolute import. This is ruling 5 of
 `2026-11-26-local-module-rules-design.md` ("item 10 is fixed the full way"),
@@ -58,9 +62,13 @@ function imports `zzunused`. veny installs `zzfn` only.
   folder, one folder up per extra dot. It never names a distribution, so it
   never reaches PyPI and never appears among the names veny reports,
   whether or not the target exists.
-- An **absolute** import is resolved only against the path folders, in
-  order: the script's folder, each `PYTHONPATH` folder, each folder the
-  script adds. The lookup beside the importing file goes.
+- An **absolute** import is resolved against the path folders, in order:
+  the script's folder, each `PYTHONPATH` folder, each folder the script
+  adds. The lookup beside the importing file is no longer the first place
+  looked. (As approved, this bullet said "only against the path folders" and
+  that the lookup "goes". The whole-branch review found that too strong: the
+  lookup stays as a last resort, with a warning. See "Amendments after the
+  whole-branch review", 1.)
 - For the script itself, and for a module directly in a path folder, the two
   give the same answer, so nothing changes there.
 
@@ -91,19 +99,25 @@ function imports `zzunused`. veny installs `zzfn` only.
   contains it and is followed only when the function is reachable, like any
   other import there (row 7).
 
-### Part 2: absolute imports use the path folders only
+### Part 2: absolute imports use the path folders first
 
-- `process_import` loses its two lookups beside the importing file. The
-  path folders already begin with the script's folder.
+(The heading said "only" as approved. See "Amendments after the whole-branch
+review", 1.)
+
+- `process_import` loses its two lookups beside the importing file as the
+  first places it looks. The path folders already begin with the script's
+  folder. One lookup beside the importing file comes back after the path
+  folders, and a hit there is reported with a warning.
 - Inside one path folder a package is tried before a module of the same
   name, as Python does. (Added while planning; see "Amendments made while
   planning", 1.)
-- This closes row 4 (row 8 of the first design, its item 1) and row 8 above.
-  It also removes the fault the first design noted in passing: an import
-  inside a function was resolved against the script's folder, whichever file
-  contained it. An absolute import no longer depends on where the importing
-  file sits. One old guard still reads the importing file's name; see "Not
-  fixed here", item 5.
+- This closes row 8 above. Row 4 (row 8 of the first design, its item 1) was
+  closed by the plan and reopened by the whole-branch review; see "Not fixed
+  here", item 6. It also removes the fault the first design noted in
+  passing: an import inside a function was resolved against the script's
+  folder, whichever file contained it. An absolute import that is found on a
+  path folder no longer depends on where the importing file sits. One old
+  guard still reads the importing file's name; see "Not fixed here", item 5.
 
 ### Part 3: what the user sees
 
@@ -123,7 +137,9 @@ function imports `zzunused`. veny installs `zzfn` only.
 
 - Rows 1 to 8 and the keep-working layout become rows of
   `tests/test_local_module_rules.py`; row 4 is the existing row 8 with its
-  `xfail` removed.
+  `xfail` removed. (After the whole-branch review row 4 carries its `xfail`
+  again, and six rows were added: three for the layouts the review found,
+  three for the order of the path folders.)
 - Rows 1, 3, 5, 6, 7, 8 and the keep-working layout are judged by running
   the script under plain Python. Each layout lacks at most one package, so
   the run either finishes or dies with `ModuleNotFoundError` for one name,
@@ -177,7 +193,9 @@ names a class through a relative module (`thing: zzthing.Thing`).
    measured), and one that climbs above the top-level package, are resolved
    by folder as if they were legal. veny installs nothing for them and says
    nothing; the run fails in Python either way.
-4. Items 11 to 16 of the first design stand. Its items 1 and 10 close.
+4. Items 11 to 13, 15 and 16 of the first design stand. Its item 10 closes.
+   Its item 1 is narrowed and is item 6 below. Its item 14 is narrowed; see
+   "Amendments after the whole-branch review", 3.
 5. **A file that imports its own name.** `process_import` leaves an import
    unresolved when its name equals the importing file's stem. Measured on
    2026-11-27, on the branch at `b3e876f` and again with this design built:
@@ -191,6 +209,15 @@ names a class through a relative module (`thing: zzthing.Thing`).
    in a scratch copy. It is left out because it is a third change to how
    absolute imports resolve and the draft the owner approved did not name
    it. It is a deferred item in `PROGRESS.md`.
+6. **A sibling of the importing file still satisfies an absolute import
+   (row 4).** With `pkg/mod.py` saying `import zzsibling` and a
+   `pkg/zzsibling.py` beside it, Python raises `ModuleNotFoundError` unless
+   `pkg/` is on `sys.path`; veny installs nothing for the name. The plan
+   closed this and the whole-branch review reopened it, because closing it
+   broke scripts that run ("Amendments after the whole-branch review", 1).
+   What is left of the old fault is narrower than it was before this work:
+   a name found on a path folder always wins, the sibling is tried last, and
+   veny logs a warning that names the importing file and the sibling.
 
 ## The owner's decision
 
@@ -240,3 +267,71 @@ carries each one.
    the stronger check and needs no second expectation.
 3. **The own-name guard stays**, so one sentence of Part 2 was too strong.
    See "Not fixed here", item 5.
+
+## Amendments after the whole-branch review (2026-11-27)
+
+The plan's last step was a review of the whole branch, which measured about
+45 layouts against plain Python. It found three faults in Part 2. All three
+were fixed in one fix wave (`bbbe849`). The first fix reverses part of what
+the owner approved, and **the choice was made by the session executing the
+plan, not by the owner**, who may reverse it. The plan's section "Whole-
+branch review and fix wave" lists that ruling and the others.
+
+1. **The importing file's folder is kept, as a last resort.** Part 2 assumed
+   that an absolute import inside a package never means a sibling. In six
+   layouts that plain Python runs, and that `main` and 0.2.4 run, it does,
+   or the statement never executes. veny asked PyPI for the sibling's name
+   and refused the script ("Could not find a package that provides the
+   import zzhelper"):
+
+   | Layout | In `pkg/` |
+   |---|---|
+   | dual-mode import | `try: from .zzhelper import f` / `except ImportError: from zzhelper import f` |
+   | the same, the other way round | `try: import zzhelper` / `except ImportError: from . import zzhelper` |
+   | a guard | `if __package__: from . import zzhelper` / `else: import zzhelper` |
+   | a tool nothing imports | `zztool.py` says `import zzhelper`; the script imports another module of the package. The scan reads every module of a package it follows. |
+   | the same package, reached relatively | as above, through `from . import pkg` |
+   | its own folder on the path | `__init__.py` runs `sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))`, then `import zzhelper` |
+
+   The scan cannot tell these from row 4 without modelling which statements
+   run. One of the two has to give. Sending a user's own module to PyPI is
+   the worse mistake: it refuses a working script, or installs a stranger's
+   package over the user's file. It is also the kind of fault that blocked
+   the merge once already (the first design's item 10), while the owner's
+   first call on row 4 was to leave it.
+
+   So the path folders are searched first, as designed. A name found in
+   none of them is looked for beside the importing file, a package before a
+   module. A hit is tied to the name as it was before this work, so calls
+   through it are followed, and veny logs a warning naming the importing
+   file and the sibling. Row 4 is "Not fixed here", item 6, and its
+   differential row is a strict expected failure again.
+
+2. **The script's folder leads even when `PYTHONPATH` names it.** It was put
+   at the head of the path folders only when absent. With
+   `PYTHONPATH=pp:proj`, or `PYTHONPATH=pp:` and veny started from the
+   script's folder, a module of one name in both was read from `pp`. Python
+   reads the script's. The lookup beside the importing file used to hide
+   this.
+
+3. **Folders a script adds are searched in the order Python searches them.**
+   The first design's item 14 said they come after `PYTHONPATH` even for
+   `sys.path.insert(0, ...)`. With the lookup beside the importing file no
+   longer first, that reached further: with a module of one name in two
+   folders, veny read the one Python does not import, where `main` read the
+   right one or both. The review measured three layouts, each with
+   `X/zzhelper.py` importing `zzutil`: `insert(0, lib)` against a namesake
+   beside the script; the same against one on `PYTHONPATH`; and two
+   appended folders whose statement order is not alphabetical. Now the
+   folders one module adds are searched in statement order, and a folder
+   inserted at index 0 goes ahead of the script's own. Still not modelled:
+   when a statement runs relative to the imports around it, and the order
+   between folders added by different modules.
+
+After the fix wave every layout the review measured gives Python's answer,
+except those it found to be the same on `main` and outside this design.
+Those are deferred items in `PROGRESS.md`: a call into a module first
+reached from inside a function; a call through a name a package re-exports,
+or through a module imported from a package; and the own-name guard of
+item 5 in a form with a package beside the script. The suite ends
+`622 passed, 1 xfailed`; the expected failure is row 4.
