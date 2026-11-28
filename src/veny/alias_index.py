@@ -8,9 +8,9 @@ that were verified by actually installing and importing them. See
 docs/superpowers/specs/2026-08-12-module-alias-resolver-design.md.
 
 This module deliberately imports nothing from emmykit, and nothing of veny's
-except the leaf pypi_client, so it can be tested on its own and so the
-dependency direction stays one-way. It never
-installs anything: it produces ranked candidates and veny verifies them.
+except the leaves pypi_client and helper_env, so it can be tested on its own
+and so the dependency direction stays one-way. It never installs anything: it
+produces ranked candidates and veny verifies them.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
 
+from . import helper_env
 from .pypi_client import PyPIClient
 
 
@@ -82,8 +83,9 @@ class ResolvedImport:
     guess which kind of string it was holding.
 
     This lives here rather than in veny.cli because alias_index imports
-    nothing of veny's but the leaf pypi_client, so it stays free to be
-    imported from anywhere without risking a cycle back through veny.cli.
+    nothing of veny's but the leaves pypi_client and helper_env, so it stays
+    free to be imported from anywhere without risking a cycle back through
+    veny.cli.
 
     Attributes:
         import_name: The name as written in the user's source.
@@ -524,7 +526,12 @@ def probe_interpreter(
     command = [os.fspath(python), "-c", _PROBE_CODE]
     try:
         result = subprocess.run(  # noqa: S603
-            command, capture_output=True, text=True, check=False, timeout=timeout
+            command,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+            env=helper_env.helper_environ(),
         )
     except (OSError, subprocess.SubprocessError) as exc:
         logging.warning(

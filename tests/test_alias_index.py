@@ -669,3 +669,29 @@ def test_empty_spawns_no_probe_and_touches_no_network(tmp_path, monkeypatch):
     index = alias_index.empty(tmp_path)
     assert index.installed == {}
     assert index.pypi is None
+
+
+def test_the_interpreter_probe_does_not_run_a_file_from_the_current_directory(
+    tmp_path, monkeypatch
+):
+    """A `json.py` in the current directory must not be what the probe imports.
+
+    Behaviour under test: the environment probe_interpreter gives the
+    interpreter it starts. Live, for the same reason as the import check's
+    test: only a real Python builds the sys.path that goes wrong.
+
+    Concrete bug this catches: starting the probe with the inherited
+    environment. The probe's own `import json` then loads the user's file,
+    executing it, and the probe fails -- so veny loses the interpreter's
+    version tag and its list of installed distributions for the whole run.
+
+    Expected value: the running interpreter's own major.minor.
+    """
+    (tmp_path / "json.py").write_text("open('EXECUTED.txt', 'w').write('x')\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("PYTHONSAFEPATH", raising=False)
+
+    tag, _ = alias_index.probe_interpreter(sys.executable)
+
+    assert tag == f"{sys.version_info.major}.{sys.version_info.minor}"
+    assert not (tmp_path / "EXECUTED.txt").exists()

@@ -116,14 +116,14 @@ def find_imports_in_script(
 
     The scan is mutated in place rather than returned: analysis/scan.py only
     ever calls .add / .append / `d[k] = v` on it and never rebinds a field,
-    and it walks the script's local modules relying on all seven fields
+    and it walks the script's local modules relying on all nine fields
     accumulating across that walk.
 
-    Seeding is why the scan is passed in rather than built here.
-    dict_of_custom_modules() fills scan.custom_modules before list_packages
-    ever reaches this function, and the scanner reads that dict to tell a
-    local module from a PyPI package -- an empty one makes every local module
-    look like a package veny should pip install.
+    Seeding is why the scan is passed in rather than built here. `run` puts
+    the PYTHONPATH folders into scan.sys_path_hints before list_packages ever
+    reaches this function, and the scanner looks at the top of each one to
+    tell a local module from a PyPI package -- lose them and a module on
+    PYTHONPATH looks like a package veny should pip install.
 
     The Settings is passed in for the same reason. Building a second one was
     what made four of its five fields dead at this call site: the scanner
@@ -268,7 +268,7 @@ def list_packages(
 
     Args:
         settings: The run's invariants; reads rawlog.
-        scan: The accumulator, already seeded with the custom-module dict.
+        scan: The accumulator, already seeded with the PYTHONPATH folders.
         target: The run's Target; supplies the script to scan.
         args: The parsed command line; reads --reqs.
         aliases: The run's alias index.
@@ -513,7 +513,8 @@ def report(
 
     Args:
         settings: The run's invariants; reads rawlog.
-        scan: What the scan found; reads samedir_files and subfolders.
+        scan: What the scan found; reads samedir_files, subfolders and
+            custom_modules.
         requirements: What classification decided; reads uninstalled and bad.
     """
     if not settings.rawlog:
@@ -532,6 +533,17 @@ def report(
             )
         if scan.subfolders:
             logging.info("Imported subfolders: %s", scan.subfolders)
+        if scan.custom_modules:
+            # The one place every name veny decided is the user's own appears
+            # with the file or folder that decided it. A wrong entry here is
+            # why a package was not installed.
+            logging.info(
+                "Your own modules (nothing is installed for these): %s",
+                {
+                    name: os.fspath(path)
+                    for name, path in sorted(scan.custom_modules.items())
+                },
+            )
 
 
 def _load_last_used(
@@ -808,18 +820,11 @@ def run(
                 extra_requirements,
             )
 
-    time1 = dt.datetime.now()
+    # The folders, beyond the script's own, whose top level Python will search
+    # for this script. They join whatever folders the script adds itself.
     scan = ImportScan(
-        custom_modules=custom_modules.dict_of_custom_modules(
-            settings,
-            use_cache=not getattr(args, "rc", False)
-            and not getattr(args, "no_cache", False),
-        )
+        sys_path_hints=custom_modules.pythonpath_roots(settings, os.environ)
     )
-    time2 = dt.datetime.now()
-    elapsed_time = time2 - time1
-    if not settings.rawlog:
-        logging.info("dict_of_custom_modules() took %s", elapsed_time)
 
     start_list_packages_time = dt.datetime.now()
     elapsed_time = start_list_packages_time - start_time

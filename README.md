@@ -41,6 +41,15 @@ alias veny="python3 ~/veny.py"
 then refresh the current shell's command lookup with `hash -r` (bash) or
 `rehash` (zsh), or just open a new terminal.
 
+### Upgrading from 0.2.4 or earlier
+
+Versions through 0.2.4, and the alias-installed script before them, left
+`.veny_custom_modules_*.pkl` files in the directories they were run from. From
+0.2.5 veny never reads them, and they are safe to delete.
+
+`--rc`, which refreshed that cache, went with it: a command line that still
+passes `--rc` exits with status 2.
+
 ### Working on veny itself
 
 ```
@@ -113,14 +122,16 @@ src/veny/
                     # by import-checking it, and records the state of a
                     # freshly built one (folder rename + manifest).
     settings.py     # Settings, the frozen per-run invariants analysis/ reads.
+    helper_env.py   # The environment (PYTHONSAFEPATH=1) for the helper
+                    # interpreters veny starts with `python -c`.
     analysis/       # AST analysis: what a script imports, and what it does
                     # with sys.path.
         __init__.py       # Subpackage docstring only; exports nothing.
         literals.py       # Evaluates the restricted expression subset veny
                           # reads out of source (sys.path literals, a short
                           # os.path allow-list, pathlib construction).
-        custom_modules.py # Finds the local modules a script imports that are
-                          # not on PyPI.
+        custom_modules.py # Finds the PYTHONPATH folders that may hold the
+                          # user's own modules.
         scan_state.py     # ImportScan, the mutable state one scan
                           # accumulates.
         call_graph.py     # The call graph of a scanned script, and what each

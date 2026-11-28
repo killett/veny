@@ -22,7 +22,6 @@ from pathlib import Path
 from typing import Any
 
 import emmykit as ek
-import pytest
 
 from veny import (
     alias_index,
@@ -44,24 +43,14 @@ from veny.analysis.scan_state import ImportScan
 from .test_state_values import a_requirements as _a_requirements
 
 
-def _recording_walk(seen: list[Any]) -> Any:
-    """A dict_of_custom_modules stub that records the Settings it was given."""
+def _recording_roots(seen: list[Any]) -> Any:
+    """A pythonpath_roots stub that records the Settings it was given."""
 
-    def walk(settings: Any, **kwargs: Any) -> dict[str, Any]:
+    def roots(settings: Any, environ: Any) -> list[Path]:
         seen.append(settings)
-        return {}
+        return []
 
-    return walk
-
-
-def _recording_use_cache(seen: list[Any]) -> Any:
-    """A dict_of_custom_modules stub that records the use_cache it was given."""
-
-    def walk(settings: Any, *, use_cache: bool) -> dict[str, Any]:
-        seen.append(use_cache)
-        return {}
-
-    return walk
+    return roots
 
 
 def _recording_interpreter(seen: list[Any]) -> Any:
@@ -107,7 +96,7 @@ def _a_run(monkeypatch, tmp_path, argv=("--rawlog", "--no-cache")):
         ),
     )
     monkeypatch.setattr(
-        custom_modules, "dict_of_custom_modules", lambda settings, **kwargs: {}
+        custom_modules, "pythonpath_roots", lambda settings, environ: []
     )
     return script
 
@@ -194,21 +183,21 @@ def test_the_run_hands_setup_virtualenv_its_own_six_values(monkeypatch, tmp_path
 def test_the_run_hands_list_packages_the_scan_it_seeded(monkeypatch, tmp_path):
     """list_packages must get the seeded scan, this run's index and its flags.
 
-    Behaviour under test: the call site that joins the custom-module walk to
+    Behaviour under test: the call site that joins the PYTHONPATH lookup to
     the scan.
 
     Concrete bug this catches: a fresh ImportScan here throws away the
-    custom-module dict dict_of_custom_modules just built, so every local
-    module looks like a PyPI package and veny tries to pip install the user's
-    own files. A fresh alias index loses the run's resolutions. Measured by
-    substitution 2026-08-21: scan, aliases, args and is_stdlib could each be
-    replaced with a default and the suite stayed green.
+    folders pythonpath_roots just found, so a module at the top of a
+    PYTHONPATH folder looks like a PyPI package and veny tries to pip install
+    the user's own file. A fresh alias index loses the run's resolutions.
+    Measured by substitution 2026-08-21: scan, aliases, args and is_stdlib
+    could each be replaced with a default and the suite stayed green.
     """
     _a_run(monkeypatch, tmp_path)
     monkeypatch.setattr(
         custom_modules,
-        "dict_of_custom_modules",
-        lambda settings, **kwargs: {"seeded_module": tmp_path / "seeded_module.py"},
+        "pythonpath_roots",
+        lambda settings, environ: [tmp_path / "seeded_folder"],
     )
     seen: list[dict[str, Any]] = []
     indexes: list[alias_index.AliasIndex] = []
@@ -239,10 +228,8 @@ def test_the_run_hands_list_packages_the_scan_it_seeded(monkeypatch, tmp_path):
 
     assert len(seen) == 1
     call = seen[0]
-    # The seeded scan, not a fresh one: the custom-module dict is in it.
-    assert call["scan"].custom_modules == {
-        "seeded_module": tmp_path / "seeded_module.py"
-    }
+    # The seeded scan, not a fresh one: the PYTHONPATH folder is in it.
+    assert call["scan"].sys_path_hints == [tmp_path / "seeded_folder"]
     assert call["aliases"] is indexes[0]
     assert call["args"].no_cache is True
     # The predicate is bound to this run's stdlib index, which was resolved
@@ -379,9 +366,10 @@ def test_cli_builds_the_settings_from_the_shipped_defaults(monkeypatch, tmp_path
     Behaviour under test: cli.main's Settings construction, which is the only
     place the shipped tables are read.
 
-    Concrete bug this catches: an empty stay_out_list makes the custom-module
-    walk descend into every cached venv under ~/veny and report each package
-    it finds as an import of the user's project; an empty known_bad_imports
+    Concrete bug this catches: an empty stay_out_list lets a PYTHONPATH entry
+    inside a cached venv under ~/veny be scanned as the user's own source, so
+    every package in it is read as a module of the user's project; an empty
+    known_bad_imports
     hands pip a name that is not on PyPI and never will be; an empty
     also_needs silently stops installing every dependency veny's own table
     declares, so the venv is reported complete while xarray cannot open a
@@ -392,8 +380,8 @@ def test_cli_builds_the_settings_from_the_shipped_defaults(monkeypatch, tmp_path
     seen: list[settings_module.Settings] = []
     monkeypatch.setattr(
         custom_modules,
-        "dict_of_custom_modules",
-        _recording_walk(seen),
+        "pythonpath_roots",
+        _recording_roots(seen),
     )
     monkeypatch.setattr(
         pipeline,
@@ -553,69 +541,6 @@ def test_the_probe_venv_asks_about_the_interpreter_it_built(monkeypatch, tmp_pat
         assert is_importable("anything") is False
 
     assert seen == ["the-runs-own-python"]
-
-
-@pytest.mark.parametrize("flag", ["rc", "no_cache"])
-def test_either_refresh_flag_turns_the_custom_module_cache_off(
-    monkeypatch, tmp_path, flag
-):
-    """--rc and --no-cache must each disable the custom-module cache.
-
-    Behaviour under test: the use_cache expression, which is the one place
-    two flags are combined into a single argument.
-
-    Concrete bug this catches: reading only one of the two leaves the other
-    flag silently inert, so `veny --rc script.py` reuses the stale cache it
-    was invoked specifically to refresh. Measured by substitution 2026-08-21:
-    the whole expression is multi-line and the first sweep could not mutate
-    it, so it was measured by driving both flags instead.
-    """
-    _a_run(monkeypatch, tmp_path, argv=("--justprint", f"--{flag.replace('_', '-')}"))
-    seen: list[bool] = []
-    monkeypatch.setattr(
-        custom_modules,
-        "dict_of_custom_modules",
-        _recording_use_cache(seen),
-    )
-    monkeypatch.setattr(
-        pipeline,
-        "list_packages",
-        lambda settings, scan, target, **kwargs: (scan, _a_requirements()),
-    )
-
-    cli.main()
-
-    assert seen == [False]
-
-
-def test_the_custom_module_cache_is_on_when_neither_flag_is_given(
-    monkeypatch, tmp_path
-):
-    """The other direction: an ordinary run must use the cache.
-
-    Behaviour under test: the same expression's default.
-
-    Concrete bug this catches: hardcoding use_cache=False makes every run
-    re-walk the whole search tree for custom modules -- correct, but slow
-    enough to be the difference between a one-second and a one-minute start,
-    with nothing in the output to say why.
-    """
-    _a_run(monkeypatch, tmp_path, argv=("--justprint",))
-    seen: list[bool] = []
-    monkeypatch.setattr(
-        custom_modules,
-        "dict_of_custom_modules",
-        _recording_use_cache(seen),
-    )
-    monkeypatch.setattr(
-        pipeline,
-        "list_packages",
-        lambda settings, scan, target, **kwargs: (scan, _a_requirements()),
-    )
-
-    cli.main()
-
-    assert seen == [True]
 
 
 def test_the_saved_record_carries_the_venv_the_run_actually_used(monkeypatch, tmp_path):

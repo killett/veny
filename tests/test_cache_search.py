@@ -9,6 +9,7 @@ import logging
 import os
 import shutil
 import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -1459,3 +1460,32 @@ def test_check_venv_dir_probes_the_interpreter_inside_the_venv_it_was_given(
 
     assert probed == [os.fspath(environment.venv_python_for(venv_dir))]
     assert probed[0].startswith(os.fspath(venv_dir))
+
+
+def test_the_installed_versions_probe_does_not_run_a_file_from_the_current_directory(
+    tmp_path, monkeypatch
+):
+    """A `json.py` in the current directory must not be what the probe imports.
+
+    Behaviour under test: the environment installed_state_in_venv gives the
+    interpreter it starts. Live, because only a real Python builds the
+    sys.path that goes wrong. PYTHONSAFEPATH is removed first so an
+    environment that already sets it cannot hide the bug.
+
+    Concrete bug this catches: starting the probe with the inherited
+    environment. Its own `import json` then loads the user's file, executing
+    it, and the probe fails -- so the manifest records no versions and no
+    interpreter tag for a venv that was built correctly, and every later pin
+    check on it fails closed.
+
+    Expected value: the running interpreter's own "major.minor", because the
+    venv probed here is the interpreter running the test.
+    """
+    (tmp_path / "json.py").write_text("open('EXECUTED.txt', 'w').write('x')\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("PYTHONSAFEPATH", raising=False)
+
+    _, tag = cache_search.installed_state_in_venv(sys.executable)
+
+    assert tag == f"{sys.version_info.major}.{sys.version_info.minor}"
+    assert not (tmp_path / "EXECUTED.txt").exists()

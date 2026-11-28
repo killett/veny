@@ -5,8 +5,9 @@ property of the interpreter which will run the user's script, so this module
 asks an interpreter instead of carrying a hardcoded list. See
 docs/superpowers/specs/2026-08-12-stdlib-index-design.md for the rationale.
 
-This module deliberately imports nothing from veny or emmykit, so it can be
-tested on its own and so the dependency direction stays one-way.
+This module deliberately imports nothing from emmykit, and nothing of veny's
+except the leaf helper_env, so it can be tested on its own and so the
+dependency direction stays one-way.
 """
 
 from __future__ import annotations
@@ -21,6 +22,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Final
+
+from . import helper_env
 
 SOURCE_RUNNING: Final[str] = "running"
 SOURCE_PROBE: Final[str] = "probe"
@@ -114,7 +117,12 @@ def for_interpreter(
     command = [os.fspath(python), "-c", _PROBE_CODE]
     try:
         result = subprocess.run(  # noqa: S603
-            command, capture_output=True, text=True, check=False, timeout=timeout
+            command,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+            env=helper_env.helper_environ(),
         )
     except (OSError, subprocess.SubprocessError) as exc:
         logging.warning(

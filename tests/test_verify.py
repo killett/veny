@@ -1570,3 +1570,45 @@ def test_a_record_that_imports_on_the_repair_pass_is_still_credited_to_its_own_p
     _verify_and_repair(tmp_path, index, [broken, working])
 
     assert index.cache.get("good") == "good-pkg"
+
+
+def test_the_import_check_does_not_see_the_directory_it_is_run_from(
+    tmp_path, monkeypatch
+):
+    """A module that exists only in the current directory is not importable to the check.
+
+    Behaviour under test: the environment run_import_check_in_venv gives the
+    interpreter it starts. Live, because the fault is in how a real Python
+    builds sys.path for `-c`.
+
+    Concrete bug this catches: starting the check with the inherited
+    environment. Python then puts the current directory first on sys.path, so
+    a stray `yaml.py` in the directory veny was started from makes the check
+    report PyYAML as installed, veny skips the install, and the script dies
+    on its first import. The marker pins the second half of the same bug: the
+    stray file is not merely found, it is executed.
+
+    Expected values: the second call is the control. The same module on
+    PYTHONPATH must still import, so a check that fails everything cannot
+    pass this test.
+    """
+    (tmp_path / "venytest_only_here.py").write_text(
+        "open('EXECUTED.txt', 'w').write('x')\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    monkeypatch.delenv("PYTHONSAFEPATH", raising=False)
+
+    imported, output = verify.run_import_check_in_venv(
+        sys.executable, [["venytest_only_here"]]
+    )
+
+    assert imported is False
+    assert "Failed packages: venytest_only_here" in output
+    assert not (tmp_path / "EXECUTED.txt").exists()
+
+    monkeypatch.setenv("PYTHONPATH", os.fspath(tmp_path))
+    imported_from_pythonpath, _ = verify.run_import_check_in_venv(
+        sys.executable, [["venytest_only_here"]]
+    )
+    assert imported_from_pythonpath is True

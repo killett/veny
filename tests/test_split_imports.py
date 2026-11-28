@@ -46,7 +46,7 @@ def test_process_import_records_a_stdlib_skip(tmp_path):
     script = tmp_path / "user_script.py"
     script.write_text("import tkinter\n")
     # process_import takes an ImportScan and an injected is_stdlib predicate.
-    # Phase 4a stopped seeding that scan from Options -- the seven fields are
+    # Phase 4a stopped seeding that scan from Options -- the nine fields are
     # the scan's own now -- so the assertion below reads the scan directly.
     scan = ImportScan()
 

@@ -17,7 +17,7 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import alias_index, environment
+from . import alias_index, environment, helper_env
 from .alias_index import ResolvedImport
 
 # Import errors that are facts about *this machine*, not about the package: the
@@ -355,7 +355,13 @@ else:
     sys.exit(0)
 """
     the_command = [os.fspath(venv_python), "-c", python_code]
-    result = subprocess.run(the_command, capture_output=True, text=True, check=False)
+    result = subprocess.run(
+        the_command,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=helper_env.helper_environ(),
+    )
     if logging.getLogger().isEnabledFor(logging.DEBUG):
         logging.debug("check_packages_in_venv stdout:\n%s", result.stdout)
         logging.debug("check_packages_in_venv stderr:\n%s", result.stderr)
