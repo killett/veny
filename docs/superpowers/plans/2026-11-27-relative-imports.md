@@ -2576,6 +2576,9 @@ regression is fixed.`, change those words to `- Release: not done.`
 If the numbers the gate reports differ from `606 passed` and 22, write the
 numbers the gate reports, and say why in "Execution amendments".
 
+(Amended during execution: three more stale passages were found and
+corrected. See "Execution amendments", 2.)
+
 - [ ] **Step 5: Gate and commit**
 
 Run the gate from Global Constraints. Expected suite: `606 passed`.
@@ -2617,3 +2620,10 @@ reports; it is complete.
    `RUN_CASES`, and marks seven of them. The eighth marked case, row 8, was
    already in the file. The implementer wrote "eight", and the commit
    carries that.
+2. **Task 5, three passages the plan did not list.** Task 5 named four places
+   that called the regression open. Three more said the same in other words
+   and were outside its check: the "What the local-module rules work leaves
+   wrong" bullet in `PROGRESS.md`'s Deferred items, the bullet under its Open
+   questions, and the sentence about row 8 in the earlier spec's Part 2. The
+   implementer found them by reading and they were corrected in a second
+   commit.

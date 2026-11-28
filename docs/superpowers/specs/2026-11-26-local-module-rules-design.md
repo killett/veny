@@ -73,6 +73,8 @@ first two helpers. The other two were found in review, where a stray
 `json.py` was reproduced running under both.)
 
 Row 8 has a third cause and is not fixed here; see "Not fixed here".
+(Closed on 2026-11-27 by the follow-up design; see the note under item 1
+there.)
 
 ### Why the tree search exists
 

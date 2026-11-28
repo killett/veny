@@ -4379,8 +4379,11 @@ wiring rationale and for two Minors deliberately left unfixed.
 - **What the local-module rules work leaves wrong** (2026-11-26) is listed
   once, in the design's "Not fixed here"
   (`docs/superpowers/specs/2026-11-26-local-module-rules-design.md`, items 1
-  to 16). Item 10 is an open regression and is under Open questions below;
-  the rest are limits with no owner. Not repeated here.
+  to 16). Items 1 and 10 were closed on 2026-11-27 by the relative-import
+  fix, whose design
+  (`docs/superpowers/specs/2026-11-26-relative-imports-design.md`) has a "Not
+  fixed here" list of its own; the rest are limits with no owner. Not
+  repeated here.
 - **An empty `__init__.py` logs two ERROR lines on every scan** (found by
   the whole-branch review, 2026-11-26; present on `main` too, not caused by
   that branch). `analysis/scan._analyze_module` treats an empty file as
@@ -4397,6 +4400,6 @@ wiring rationale and for two Minors deliberately left unfixed.
 
 ## Open questions
 
-- None currently blocking. (The question of how to fix the open regression
-  on `local-module-rules` was answered by the owner on 2026-11-26 and is now
-  the Next action under Current work.)
+- None currently blocking. (The question of how to fix the regression on
+  `local-module-rules` was answered by the owner on 2026-11-26, and the fix
+  landed on 2026-11-27; see Current work.)
