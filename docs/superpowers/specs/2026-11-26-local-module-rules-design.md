@@ -1,11 +1,11 @@
 # Local modules by Python's rules — design
 
 **Status:** approved 2026-11-26 and implemented on branch
-`local-module-rules`, with one regression open (see "Not fixed here", item
-10) and amendments marked where they were made. Parts 1, 3 and 4 follow the
-direction the owner approved in conversation that day. Part 2 was found
-while writing this document, and the owner ruled it in; see "Rulings" at the
-end.
+`local-module-rules`, with the one regression it had (see "Not fixed here",
+item 10) fixed on 2026-11-27, and amendments marked where they were made.
+Parts 1, 3 and 4 follow the direction the owner approved in conversation
+that day. Part 2 was found while writing this document, and the owner ruled
+it in; see "Rulings" at the end.
 **Scope:** how veny decides that an imported name needs no package installed,
 because it is the user's own code or is already available. Removes the
 custom-module pickle cache and the directory-tree search, keeps the launch
@@ -233,7 +233,9 @@ Each of these is recorded so that it is a known limit and not a surprise.
    count as the user's. `process_import` looks beside the importing file, and
    relative imports (`from .x import y`) depend on that same lookup because
    the collector drops the import level. Fixing it means separating relative
-   from absolute imports in the scanner.
+   from absolute imports in the scanner. **Closed 2026-11-27** by
+   `2026-11-26-relative-imports-design.md`: an absolute import is now
+   resolved against the path folders only.
 2. **Path lines veny cannot read.** A module in a folder added through a
    variable, `__file__`, `~`, `Path.home()` or an environment variable is not
    recognised. Of seven spellings tested, only a plain quoted path was read.
@@ -260,11 +262,11 @@ Each of these is recorded so that it is a known limit and not a surprise.
 
 ### Open at `912d060`: one regression, and the limits the last review measured
 
-Items 10 to 16 come from the re-review of the fix wave. Item 10 is a
-regression this branch introduced and must be fixed before it is merged. The
-rest are limits.
+Items 10 to 16 come from the re-review of the fix wave. Item 10 was a
+regression this branch introduced; it was fixed on 2026-11-27, before any
+merge. The rest are limits.
 
-10. **REGRESSION, not yet fixed. A relative import of a sub-folder without
+10. **REGRESSION, fixed 2026-11-27. A relative import of a sub-folder without
     `__init__.py`.** Inside a regular package, `from .zzsub import helpers`
     with `pkg/zzsub/helpers.py` and no `pkg/zzsub/__init__.py` is sent to
     PyPI. Plain Python runs it, and the branch handled it until `912d060`.
@@ -272,7 +274,9 @@ rest are limits.
     cause), and the lookup beside the importing file that happened to resolve
     it was removed so that an absolute import could no longer reach a sibling
     folder. Fixing it means telling relative imports from absolute ones, at
-    least for this lookup.
+    least for this lookup. **Fixed** by
+    `2026-11-26-relative-imports-design.md`: a relative import is resolved
+    against the importing file's own package and is never sent to PyPI.
 11. **A folder used only through a bare import.** `import plugins` followed
     by `importlib.import_module(f"plugins.{name}")` is no longer the user's
     own, because no import statement names a sub-module. Plain Python runs

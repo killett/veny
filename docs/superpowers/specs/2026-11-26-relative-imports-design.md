@@ -4,6 +4,8 @@
 The one decision the draft left open went the way it recommended; see "The
 owner's decision". Writing the plan amended three points, each marked where
 it applies and listed under "Amendments made while planning" at the end.
+Implemented on branch `local-module-rules` by
+`docs/superpowers/plans/2026-11-27-relative-imports.md` (2026-11-27).
 **Scope:** how the scanner treats `from .x import y` and its relatives, and
 where it looks for an absolute import. This is ruling 5 of
 `2026-11-26-local-module-rules-design.md` ("item 10 is fixed the full way"),

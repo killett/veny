@@ -2609,7 +2609,8 @@ so that a reviewer knows they were tried.
 
 Corrections made while the plan was executed. Each was a defect in this
 plan, found by an implementer or a reviewer. The task text above carries a
-note at each place. Task 5 checks this list is complete.
+note at each place. Task 5 checked this list against the implementers'
+reports; it is complete.
 
 1. **Task 1, Step 10, the commit message.** The plan said "Seven of the nine
    new cases". Task 1 adds eight cases, one in `CASES` and seven in

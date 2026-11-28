@@ -44,19 +44,16 @@ gotchas ledger.
   | **4b** `docs/superpowers/plans/2026-08-21-last-used-persistence.md` (executed, complete on branch `last-used-persistence`) | The `LastUsed` persistence change (design amendment 9), which breaks the `ek.Options` coupling and deletes `run_options.py`, the `cli.Options` re-export, `pathlibcutoff` and its two readers, and the test references in both spellings. Also deletes `json_types.py` and the pickle `PATHLIB_CUTOFF`, and stops `find_match_dir_in_cache` mutating the `argparse.Namespace` (user rulings, 2026-08-21). |
   | **4c** `docs/superpowers/plans/2026-08-23-behaviour-changes-4c.md` (executed, complete on branch `behaviour-changes-4c`) | The remaining behaviour changes: the in-virtualenv guard (USER RULING 2026-08-20), `--feeling-lucky`'s missing signal normalization, latent defects 1 and 3, and the residual dead arguments. |
 
-**Next action:** **Task 5 of
-`docs/superpowers/plans/2026-11-27-relative-imports.md`**, the plan for the
-relative-import fix (written 2026-11-27, five tasks, tracked in the plan's
-`.tasks.json`). It implements the approved design
-`docs/superpowers/specs/2026-11-26-relative-imports-design.md` on branch
-`local-module-rules` (owner's ruling, 2026-11-26: "do 2", the full fix).
-The branch must not be merged before this lands.
+**Next action:** **the whole-branch review of `local-module-rules`**, then
+the owner decides on the merge and on releasing 0.2.5 (`RELEASING.md`). The
+relative-import fix is complete: all five tasks of
+`docs/superpowers/plans/2026-11-27-relative-imports.md` are on the branch,
+which closes the regression (the earlier design's item 10) and row 8. The
+suite ends `606 passed` with no expected failures; mypy is at 22. Nothing
+is merged, pushed or released.
 All six tasks of
 `docs/superpowers/plans/2026-11-26-local-module-rules.md` and one fix wave
-are on that branch, unmerged and unreleased. The fix wave's own review found
-that a relative import of a sub-folder without `__init__.py` is now sent to
-PyPI (the design's "Not fixed here", item 10; see "Local modules by Python's
-rules" below). The
+are on that branch, unmerged and unreleased. The
 2026-10-21/22 hygiene pass (below) is merged to `main` at `a02d578`; local
 `main` is 62 commits ahead of `origin/main` (2026-10-22) and has not been
 pushed. veny 0.2.3,
@@ -124,7 +121,7 @@ record, kept for its decisions and gotchas.
 Future releases need only: bump `__version__` in `src/veny/__init__.py`,
 commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
 
-### Local modules by Python's rules (2026-11-26): implemented on branch `local-module-rules`, one regression open, not merged or released
+### Local modules by Python's rules (2026-11-26): implemented on branch `local-module-rules`, not merged or released
 
 - Design doc: `docs/superpowers/specs/2026-11-26-local-module-rules-design.md`
   (approved 2026-11-26, amended during execution). It carries the
@@ -138,33 +135,25 @@ commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
   execution. The suite is 501 → 558 passed, with one strict expected failure
   left: differential row 8, the stray file inside a package, which the
   design leaves for a follow-up. mypy is at 22, one below its old ceiling.
-- **Open regression** (design item 10): inside a package,
-  `from .zzsub import helpers` with no `pkg/zzsub/__init__.py` is sent to
-  PyPI. Plain Python runs it and the branch handled it until `912d060`.
-  Found by the fix wave's re-review, which reproduced it. Not fixed, because
-  the process allows one fix wave. **The owner ruled on 2026-11-26 that it is
-  fixed the full way**, by separating relative from absolute imports in the
-  scanner, which also closes row 8. That is new work: its own design doc and
-  plan, on this branch. The design doc's "The follow-up the owner chose"
-  holds the starting facts and the tests to write first.
-- **Design for that fix:**
-  `docs/superpowers/specs/2026-11-26-relative-imports-design.md` (drafted
-  2026-11-26, approved by the owner 2026-11-27). Measured for it: `main`
-  gives the same wrong answer as the branch on the regression's layout, so
-  it is a regression against the branch's own commit `7bd9e10`, not against
-  0.2.4. The one decision it left open, a dotted absolute import into a
-  sub-package, went to "record it": see Deferred items.
-- **Plan for that fix:**
-  `docs/superpowers/plans/2026-11-27-relative-imports.md` (2026-11-27, five
-  tasks, not started). Its code and tests were built and run in a scratch
-  worktree while it was written, then replayed task by task on a fresh one,
-  so the counts it states are measured: 558 → 606 passed, the last expected
-  failure gone, mypy still 22. Writing it amended the design in three
-  places, listed at the design's end.
+- **The regression is closed** (design item 10), and so is row 8 (item 1).
+  Inside a package, `from .zzsub import helpers` with no
+  `pkg/zzsub/__init__.py` was sent to PyPI after the fix wave. The scanner
+  now tells a relative import from an absolute one: a relative import is
+  resolved against the importing file's own package and recorded under the
+  file it reads, never under a name; an absolute import is resolved against
+  the path folders only.
+- **Design and plan for that fix:**
+  `docs/superpowers/specs/2026-11-26-relative-imports-design.md` (approved
+  2026-11-27) and `docs/superpowers/plans/2026-11-27-relative-imports.md`,
+  all five tasks complete. The suite is 558 → 606 passed with no expected
+  failures left; mypy is at 22. What it leaves open is in that design's
+  "Not fixed here" and, for two measured gaps, in Deferred items: "A dotted
+  import is followed to its first component only" and "A file that imports
+  its own name is sent to PyPI".
 - Scratch from the finished plan's run (ledger, briefs, reviews) is in the
   gitignored `.superpowers/sdd/2026-11-26-local-module-rules/`. It belongs to
   that plan; a new plan gets its own folder.
-- Release: not done, and not before that regression is fixed. `README.md`
+- Release: not done. `README.md`
   already says "from 0.2.5"; the bump, tag and release follow `RELEASING.md`
   when the owner asks.
 - Origin: the deferred item "custom-module pickles left by the single-file
