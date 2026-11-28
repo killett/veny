@@ -37,12 +37,12 @@
     {
       "id": 5,
       "subject": "Task 5: Close the records",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** Both specs and `PROGRESS.md` say what is now true: the regression\nand row 8 are closed, what is still open is listed once, and the next action\nis the whole-branch review.\n\n**Files:**\n- Modify: `docs/superpowers/specs/2026-11-26-local-module-rules-design.md` —\n  the status line and three notes\n- Modify: `docs/superpowers/specs/2026-11-26-relative-imports-design.md` —\n  the status line\n- Modify: `docs/superpowers/plans/2026-11-27-relative-imports.md` — the\n  \"Execution amendments\" section at its end\n- Modify: `PROGRESS.md` — **Next action** and the \"Local modules by Python's\n  rules\" block\n\n**Acceptance Criteria:**\n- [ ] `rg -n \"regression open|Open regression|not yet fixed\" PROGRESS.md docs/superpowers/specs/2026-11-26-local-module-rules-design.md`\n  prints nothing.\n- [ ] `PROGRESS.md`'s **Next action** names the whole-branch review and no\n  task of this plan.\n- [ ] No file under `src/` or `tests/` changes.\n- [ ] The full suite ends `606 passed`; mypy stays at 22.\n\n**Verify:** `pixi run python -m pytest -q` → `606 passed`\n\n```json:metadata\n{\"files\": [\"docs/superpowers/specs/2026-11-26-local-module-rules-design.md\", \"docs/superpowers/specs/2026-11-26-relative-imports-design.md\", \"docs/superpowers/plans/2026-11-27-relative-imports.md\", \"PROGRESS.md\"], \"verifyCommand\": \"pixi run python -m pytest -q\", \"acceptanceCriteria\": [\"`rg -n \\\"regression open|Open regression|not yet fixed\\\" PROGRESS.md docs/superpowers/specs/2026-11-26-local-module-rules-design.md` prints nothing.\", \"`PROGRESS.md`'s **Next action** names the whole-branch review and no task of this plan.\", \"No file under `src/` or `tests/` changes.\", \"The full suite ends `606 passed`; mypy stays at 22.\"], \"modelTier\": \"mechanical\"}\n```",
       "blockedBy": [
         4
       ]
     }
   ],
-  "lastUpdated": "2026-11-27T17:35:00Z"
+  "lastUpdated": "2026-11-27T18:05:00Z"
 }
