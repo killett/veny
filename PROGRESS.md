@@ -2598,6 +2598,31 @@ wiring rationale and for two Minors deliberately left unfixed.
   followed to its first component only", and a fix would likely take the
   three together. **No owner.**
 
+- **An absolute import of a sibling inside a called function is sent to
+  PyPI** (re-review of the relative-imports fix wave, 2026-11-27; the same
+  on `main`). The last-resort lookup beside the importing file works for
+  imports at a module's top level only. The scan's second pass, which
+  handles imports inside reachable functions, calls
+  `process_import(scan, name, first_path)` with the script, not the file
+  that holds the import, so it looks beside the script. Two measured
+  layouts that plain Python runs and veny refuses: the dual-mode
+  `try: from .zzhelper import f` / `except ImportError: from zzhelper
+  import f` inside a function `g()` that is called; and a package that adds
+  its own folder to `sys.path`, with `import zzhelper` inside a called
+  function. A fix has to carry the importing file with each
+  function-level import. **No owner.**
+
+- **`sys.path.insert(0, x)` followed by `sys.path.append(x)` of the same
+  folder loses the leading place** (same re-review; new with that fix wave,
+  which first modelled the leading place at all). `SysPathVisitor.visit_Call`
+  in `src/veny/analysis/imports.py` writes `self.paths[path]` again for the
+  later statement and overwrites the earlier `True`. Python keeps the folder
+  at index 0. Measured: with a module of one name in that folder and beside
+  the script, veny reads the script's. The fix is one line (keep `True` once
+  set) and one case in
+  `test_the_visitor_keeps_statement_order_and_marks_what_leads`; it was left
+  because the process allows one fix wave. **No owner.**
+
 - **Eight bugs found by the 2026-10-19 hygiene audit** -- **migrated** to
   `docs/superpowers/plans/2026-10-19-audit-bug-fixes.md`, which is now the one
   place they are tracked.
@@ -4474,6 +4499,11 @@ wiring rationale and for two Minors deliberately left unfixed.
   is in the plan's "Whole-branch review and fix wave". Reversing this one
   means deleting the last-resort block in `process_import` and row 8's
   `xfail`, and accepting the six layouts as a regression against 0.2.4.
+  The re-review of the fix wave measured what keeping it costs beyond row
+  8: the guess is kept by name, so it also answers the script's own import
+  of that name, as it does on `main` (that design's "Not fixed here", item
+  6, three measured layouts). A third way, a guess that holds only for the
+  file it was made for, would be new work with a design of its own.
 - (The earlier question, how to fix the regression on `local-module-rules`,
   was answered by the owner on 2026-11-26, and that fix landed on
   2026-11-27; see Current work.)

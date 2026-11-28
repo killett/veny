@@ -240,10 +240,11 @@ Each of these is recorded so that it is a known limit and not a surprise.
    from absolute imports in the scanner. **Narrowed 2026-11-27, not
    closed.** `2026-11-26-relative-imports-design.md` first closed it, and its
    whole-branch review reopened it because closing it sent a user's own
-   module to PyPI in everyday layouts. A name on a path folder now always
-   wins, and relative imports no longer use this lookup; but a name found on
+   module to PyPI in everyday layouts. The path folders are now searched
+   first, and relative imports no longer use this lookup; but a name found on
    no path folder is still taken for a sibling of the importing file, with a
-   warning. See that design's "Not fixed here", item 6.
+   warning, and that guess then answers every other import of the name. See
+   that design's "Not fixed here", item 6.
 2. **Path lines veny cannot read.** A module in a folder added through a
    variable, `__file__`, `~`, `Path.home()` or an environment variable is not
    recognised. Of seven spellings tested, only a plain quoted path was read.
@@ -314,7 +315,9 @@ merge. The rest are limits.
 
 The owner ruled that item 10 is fixed the full way: the scanner learns to
 tell a relative import from an absolute one. That also closes item 1 (row
-8), which the owner had earlier left for a follow-up. It is new work with
+8), which the owner had earlier left for a follow-up. (In the event it
+narrowed item 1 and did not close it; see the note under item 1.) It is new
+work with
 its own short design and plan, on this same branch, before any merge. What
 this document's work already established, so the next design need not
 re-derive it:
@@ -343,7 +346,9 @@ re-derive it:
   there. It never names a distribution, so an unresolved one must never
   reach PyPI. An absolute import resolves only against the path folders. For
   the script itself, and for a module sitting directly in a path folder, the
-  two coincide, so nothing changes there.
+  two coincide, so nothing changes there. (The follow-up design aimed for
+  this rule and, after its whole-branch review, kept the importing file's
+  folder as a last resort for absolute imports.)
 - **Also wrong, same area.** An import inside a function is resolved through
   the call graph against the script's folder, not the folder of the file
   that contains it (`find_imports_in_script`'s second pass calls

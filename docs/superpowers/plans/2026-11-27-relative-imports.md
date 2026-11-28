@@ -2733,6 +2733,57 @@ first, and the commit is byte-identical to the measured patch.
 The design carries the change in "Amendments after the whole-branch
 review".
 
+### The re-review of the fix wave
+
+One scoped re-review, as the process allows, over `2d6db72..ef27822`. It
+re-ran the review's 38 layouts at the new head and measured seven probes of
+its own on `main`, on the head before the wave and on the head after it.
+
+- **C1, I1, I2 and the minors taken into the wave: addressed.** The harness
+  prints only the gaps recorded as the same on `main`, and the two layouts
+  Python itself refuses.
+- **The records: not addressed, narrowly.** Two sentences in the earlier
+  spec still read as if row 8 were closed, and three claims in the two
+  specs were too strong. Corrected in the commit that added this
+  subsection.
+- **New, Important.** The last-resort guess is kept by name, so a guess
+  made for one file also answers the script's own import of that name. A
+  script that says `import zzpypi`, beside a package whose unimported
+  `zztool.py` says the same and has a `zzpypi.py` sibling, gets nothing
+  installed and dies on its own import. That was right for the one commit
+  between Task 4 and the fix wave, and is as on `main`.
+- **New, Minor.** The guess is not revisited when a later module puts the
+  real module's folder at the front of `sys.path`. Two packages that use the
+  dual-mode import for same-named siblings share one guess. And
+  `insert(0, x)` followed by `append(x)` loses the leading place.
+- **Out of the wave's scope.** The dual-mode import inside a called function
+  still goes to PyPI, on all three trees.
+
+There is no second fix wave. The rulings on what the re-review left open,
+continuing the list above:
+
+12. **The by-name guess (Important): park it, and put it to the owner with
+    ruling 6.** It is real. It is the other half of the same trade: tying
+    the name is what makes the dual-mode layouts work through the scan's
+    second pass, and the re-review confirmed that dropping the tie brings
+    them back. Changing it means a guess that holds only for the file it
+    was made for, which is new design work. Cost: a script whose own import
+    shares a name with a guessed sibling is not given the package, as on
+    0.2.4. It is in the design's "Not fixed here", item 6, and in
+    `PROGRESS.md`'s Open questions.
+13. **The two Minor consequences of the by-name guess: park them** in the
+    same place. Cost: they stay open, as on `main`.
+14. **`insert(0, x)` then `append(x)`: park it.** Real, and one line to fix,
+    but it would be a second wave. It is a deferred item. Cost: a folder
+    both inserted at the front and appended is searched after the script's
+    own.
+15. **The absolute import inside a called function: record it.** The same
+    on `main`, and it needs the importing file carried with each
+    function-level import. It is a deferred item. Cost: it stays open.
+16. **The records: correct them in the executing session**, as in ruling
+    11. This last commit of records has had no review. Cost: an error in it
+    stands until the owner reads it.
+
 ## Execution amendments
 
 Corrections made while the plan was executed. Each was a defect in this

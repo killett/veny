@@ -70,7 +70,9 @@ function imports `zzunused`. veny installs `zzfn` only.
   lookup stays as a last resort, with a warning. See "Amendments after the
   whole-branch review", 1.)
 - For the script itself, and for a module directly in a path folder, the two
-  give the same answer, so nothing changes there.
+  give the same answer, so nothing changes there. (With the last resort one
+  thing can: a guess made for a module inside a package also answers the
+  script's own import of that name. See "Not fixed here", item 6.)
 
 ## Design
 
@@ -91,7 +93,9 @@ function imports `zzunused`. veny installs `zzfn` only.
   resolves to, which is the key the call graph already uses for a module.
   It is never entered in `scan.custom_modules` under a bare name. A relative
   name therefore cannot be mistaken for a top-level one (row 5), and two
-  packages that each have a `util.py` are never confused.
+  packages that each have a `util.py` are not confused through their
+  relative imports. (Through absolute imports of same-named siblings they
+  still can be; see "Not fixed here", item 6.)
 - A name bound by a relative import (`g` in `from .zzmod import g`, `m` in
   `from . import m`) is tied to that file in the call graph, so a call
   through it still reaches the function's own imports.
@@ -216,8 +220,23 @@ names a class through a relative module (`thing: zzthing.Thing`).
    closed this and the whole-branch review reopened it, because closing it
    broke scripts that run ("Amendments after the whole-branch review", 1).
    What is left of the old fault is narrower than it was before this work:
-   a name found on a path folder always wins, the sibling is tried last, and
-   veny logs a warning that names the importing file and the sibling.
+   the path folders are searched first, the sibling is tried last, and veny
+   logs a warning that names the importing file and the sibling.
+
+   The guess is kept by name, as it was on `main`. The re-review of the fix
+   wave measured what that costs. All three of these were right for the one
+   commit between Task 4 and the fix wave, and all three are now as they are
+   on `main`:
+   - The guess answers the script's own import of the same name. The script
+     says `import zzpypi`, which only a package can satisfy. `pkg/zztool.py`,
+     which nothing imports, also says `import zzpypi` and has a
+     `pkg/zzpypi.py` beside it. veny installs nothing, and the script dies
+     on its own import.
+   - The guess is not revisited when a module read later puts a folder
+     holding the real module at the front of `sys.path`.
+   - Two packages that each use the dual-mode import for a same-named
+     sibling share one guess, so a call in the second package is followed
+     into the first one's sibling.
 
 ## The owner's decision
 
@@ -329,9 +348,27 @@ branch review and fix wave" lists that ruling and the others.
    between folders added by different modules.
 
 After the fix wave every layout the review measured gives Python's answer,
-except those it found to be the same on `main` and outside this design.
-Those are deferred items in `PROGRESS.md`: a call into a module first
-reached from inside a function; a call through a name a package re-exports,
-or through a module imported from a package; and the own-name guard of
-item 5 in a form with a package beside the script. The suite ends
-`622 passed, 1 xfailed`; the expected failure is row 4.
+except two that plain Python itself refuses (a relative import in the
+script; a target that does not parse) and those the review found to be the
+same on `main` and outside this design. Those are deferred items in
+`PROGRESS.md`: a call into a module first reached from inside a function; a
+call through a name a package re-exports, or through a module imported from
+a package; and the own-name guard of item 5 in a form with a package beside
+the script. The suite ends `622 passed, 1 xfailed`; the expected failure is
+row 4.
+
+The fix wave had one scoped re-review, which re-ran the review's layouts
+and added seven of its own. It confirmed the three fixes. It also found
+what the last resort costs beyond row 4, now listed under "Not fixed here",
+item 6, and two smaller things:
+
+- `sys.path.insert(0, x)` followed by `sys.path.append(x)` of the same
+  folder loses the leading place, because the later statement overwrites
+  the earlier one's mark. Python keeps the folder at index 0.
+- The dual-mode import, and the package that adds its own folder, are still
+  sent to PyPI when the absolute import sits inside a called function. That
+  is the same on `main`: the scan's second pass does not know which file
+  holds an import, so the last resort looks beside the script.
+
+Nothing further was changed. The process allows one fix wave, and what
+remains is the owner's decision; `PROGRESS.md`'s Open questions puts it.
