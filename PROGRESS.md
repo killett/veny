@@ -44,24 +44,23 @@ gotchas ledger.
   | **4b** `docs/superpowers/plans/2026-08-21-last-used-persistence.md` (executed, complete on branch `last-used-persistence`) | The `LastUsed` persistence change (design amendment 9), which breaks the `ek.Options` coupling and deletes `run_options.py`, the `cli.Options` re-export, `pathlibcutoff` and its two readers, and the test references in both spellings. Also deletes `json_types.py` and the pickle `PATHLIB_CUTOFF`, and stops `find_match_dir_in_cache` mutating the `argparse.Namespace` (user rulings, 2026-08-21). |
   | **4c** `docs/superpowers/plans/2026-08-23-behaviour-changes-4c.md` (executed, complete on branch `behaviour-changes-4c`) | The remaining behaviour changes: the in-virtualenv guard (USER RULING 2026-08-20), `--feeling-lucky`'s missing signal normalization, latent defects 1 and 3, and the residual dead arguments. |
 
-**Next action:** **the owner reviews the rulings made while
-`docs/superpowers/plans/2026-11-27-relative-imports.md` was executed**,
-listed in that plan under "Whole-branch review and fix wave", then decides
-on the merge and on releasing 0.2.5 (`RELEASING.md`). All five tasks, the
-whole-branch review and its one fix wave (`bbbe849`) are on branch
-`local-module-rules`. The regression (the earlier design's item 10) is
-closed. Row 8 is not: the review found that closing it sent a user's own
-module to PyPI in six everyday layouts, so a sibling of the importing file
-is again taken as the user's own, now as a last resort and with a warning.
-That ruling was made during execution, without the owner. The suite ends
-`622 passed, 1 xfailed` (row 8); mypy is at 22. Nothing is merged, pushed or
-released.
-All six tasks of
-`docs/superpowers/plans/2026-11-26-local-module-rules.md` and one fix wave
-are on that branch, unmerged and unreleased. The
-2026-10-21/22 hygiene pass (below) is merged to `main` at `a02d578`; local
-`main` is 62 commits ahead of `origin/main` (2026-10-22) and has not been
-pushed. veny 0.2.3,
+**Next action:** nothing is in progress. **The push and the 0.2.5 release
+wait for the owner** (`RELEASING.md`). Branch `local-module-rules` was
+merged to `main` at `d91a65a` on 2026-11-27 (a `--no-ff` merge, on the
+owner's instruction; branch deleted after merging). It brought both plans:
+`docs/superpowers/plans/2026-11-26-local-module-rules.md` (six tasks, one
+fix wave) and `docs/superpowers/plans/2026-11-27-relative-imports.md` (five
+tasks, the whole-branch review and its one fix wave, `bbbe849`). The
+regression (the earlier design's item 10) is closed. Row 8 is not: the
+review found that closing it sent a user's own module to PyPI in six
+everyday layouts, so a sibling of the importing file is again taken as the
+user's own, now as a last resort and with a warning. That ruling was made
+during execution and the owner merged with it in place (see Cross-cutting
+decisions). Gates on `main` after the merge: `622 passed, 1 xfailed` (row
+8), ruff clean, mypy at 22. Nothing after `52b0a20` (`origin/main`, fetched
+2026-11-27) is pushed, and nothing here is released. The
+2026-10-21/22 hygiene pass (below) is merged to `main` at `a02d578`.
+veny 0.2.3,
 the emmykit 0.7.0 bridge (below), is released:
 - PR #1 merged at `258bc74`, with CI green.
 - Bump at `6ecaa6b`, tagged `v0.2.3`.
@@ -126,16 +125,26 @@ record, kept for its decisions and gotchas.
 Future releases need only: bump `__version__` in `src/veny/__init__.py`,
 commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
 
-### Local modules by Python's rules (2026-11-26): implemented on branch `local-module-rules`, not merged or released
+### Local modules by Python's rules (2026-11-26): merged to `main` at `d91a65a` (2026-11-27), not pushed or released
 
 - Design doc: `docs/superpowers/specs/2026-11-26-local-module-rules-design.md`
   (approved 2026-11-26, amended during execution). It carries the
   measurements, the decision, the owner's four rulings, and "Not fixed
   here": sixteen items, the canonical list of what this work leaves wrong.
-- Branch: `local-module-rules`, off `main` at `13fb979`. It holds the design
+- Branch: `local-module-rules`, off `main` at `13fb979`, merged at `d91a65a`
+  (a `--no-ff` merge) and deleted after merging; its last commit was
+  `9c482fb`. It held the design
   doc, the plan, the six tasks, one fix round (Task 5) and one fix wave
   (`912d060`); then the relative-imports design, its plan, that plan's five
   tasks and its own fix wave (`bbbe849`).
+- Gates on `main` after the merge (2026-11-27): `pixi run pytest --cov`
+  **622 passed, 1 xfailed**, 91% coverage; `ruff check` and `ruff format
+  --check` clean; mypy **22 errors in 6 files**. A live run after the merge
+  (`pixi run veny --no-cache`) took a script that imports `yaml` and a
+  package whose module says `from . import zzother` and the dual-mode `try:
+  from .zzhelp import f` / `except ImportError: from zzhelp import f`. It
+  installed PyYAML and nothing else, warned once that `zzhelp` was taken to
+  be the file beside the importer, and printed `42 {'merged': True}`.
 - Plan: `docs/superpowers/plans/2026-11-26-local-module-rules.md`, all six
   tasks complete; its last section lists every correction made during
   execution. The suite is 501 → 558 passed, with one strict expected failure
@@ -162,16 +171,20 @@ commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
   review) and `docs/superpowers/plans/2026-11-27-relative-imports.md`, all
   five tasks complete, plus one fix wave. The suite is 558 → 622 passed with
   one expected failure, row 8; mypy is at 22. The plan's section
-  "Whole-branch review and fix wave" lists the rulings made during
-  execution, which the owner has not yet seen. What is left open is in the
+  "Whole-branch review and fix wave" lists the sixteen rulings made during
+  execution. They were put to the owner on 2026-11-27, who then had the
+  branch merged as it stood. What is left open is in the
   design's "Not fixed here" and in Deferred items: "A dotted import is
   followed to its first component only", "A file that imports its own name
   is sent to PyPI", "A call into a module first reached from inside a
   function is not followed" and "A call through a name a package re-exports
   is not followed".
-- Scratch from the finished plan's run (ledger, briefs, reviews) is in the
-  gitignored `.superpowers/sdd/2026-11-26-local-module-rules/`. It belongs to
-  that plan; a new plan gets its own folder.
+- Scratch from each plan's run (ledger, briefs, reports, reviews) is in the
+  gitignored `.superpowers/sdd/2026-11-26-local-module-rules/` and
+  `.superpowers/sdd/2026-11-27-relative-imports/`. The second also holds
+  `measure_layouts.py`, which runs a layout through Python and through veny
+  and prints both answers. Each folder belongs to its plan; a new plan gets
+  its own.
 - Release: not done. `README.md`
   already says "from 0.2.5"; the bump, tag and release follow `RELEASING.md`
   when the owner asks.
@@ -1755,6 +1768,22 @@ wiring rationale and for two Minors deliberately left unfixed.
 - **`requires-python = ">=3.12,<3.14"`,** so `sys.stdlib_module_names`
   (Python 3.10+) is unconditionally available. No version guards needed for
   it in our own code.
+- **An absolute import found on no path folder is taken for a sibling of the
+  importing file, with a warning; row 8 stays a recorded limit.** The
+  relative-imports design first approved "an absolute import is resolved
+  only against the path folders". The whole-branch review measured six
+  everyday layouts that 0.2.4 runs and that rule refused, and the session
+  executing the plan ruled to keep the importing file's folder as a last
+  resort. That was put to the owner on 2026-11-27 with three ways to go
+  (accept, reverse, a guess that holds only for the file it was made for)
+  beside the merge menu; the owner answered "1", the first of each, and the
+  branch was merged as it stood. Known cost: the guess is kept by name, so
+  it also answers the script's own import of that name, as on 0.2.4
+  (`docs/superpowers/specs/2026-11-26-relative-imports-design.md`, "Not
+  fixed here", item 6, and "Amendments after the whole-branch review").
+  Reversing it means deleting the last-resort block in `process_import` and
+  row 8's `xfail`, and taking the six layouts as a regression. The per-file
+  guess would be new work with a design of its own. Decided 2026-11-27.
 
 ## Gotchas
 
@@ -4486,24 +4515,9 @@ wiring rationale and for two Minors deliberately left unfixed.
 
 ## Open questions
 
-- **Does the owner accept the last-resort ruling for row 8?** (2026-11-27;
-  it decides whether `local-module-rules` can merge as it stands.) The owner
-  approved "an absolute import is resolved only against the path folders".
-  The whole-branch review found that this sends a user's own module to PyPI
-  in six everyday layouts that 0.2.4 runs. The session executing the plan
-  ruled, without the owner, to keep the importing file's folder as a last
-  resort with a warning, which leaves row 8 open as a recorded limit. The
-  measurements and the reasoning are in
-  `docs/superpowers/specs/2026-11-26-relative-imports-design.md`, under
-  "Amendments after the whole-branch review"; every ruling of that execution
-  is in the plan's "Whole-branch review and fix wave". Reversing this one
-  means deleting the last-resort block in `process_import` and row 8's
-  `xfail`, and accepting the six layouts as a regression against 0.2.4.
-  The re-review of the fix wave measured what keeping it costs beyond row
-  8: the guess is kept by name, so it also answers the script's own import
-  of that name, as it does on `main` (that design's "Not fixed here", item
-  6, three measured layouts). A third way, a guess that holds only for the
-  file it was made for, would be new work with a design of its own.
+- (The question whether the owner accepts the last-resort ruling for row 8
+  was answered on 2026-11-27, when the branch was merged with it in place.
+  It moved to Cross-cutting decisions.)
 - (The earlier question, how to fix the regression on `local-module-rules`,
   was answered by the owner on 2026-11-26, and that fix landed on
   2026-11-27; see Current work.)

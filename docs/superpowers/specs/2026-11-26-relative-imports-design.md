@@ -9,7 +9,9 @@ Implemented on branch `local-module-rules` by
 whole-branch review then changed Part 2: the importing file's folder is kept
 as a last resort, so row 4 is a recorded limit again and is not closed. That
 was decided while the plan was executed, **without the owner**; see
-"Amendments after the whole-branch review" at the end.
+"Amendments after the whole-branch review" at the end. It was put to the
+owner afterwards, and the branch was merged to `main` with it in place, at
+`d91a65a` on 2026-11-27.
 **Scope:** how the scanner treats `from .x import y` and its relatives, and
 where it looks for an absolute import. This is ruling 5 of
 `2026-11-26-local-module-rules-design.md` ("item 10 is fixed the full way"),
