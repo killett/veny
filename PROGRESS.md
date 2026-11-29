@@ -44,12 +44,21 @@ gotchas ledger.
   | **4b** `docs/superpowers/plans/2026-08-21-last-used-persistence.md` (executed, complete on branch `last-used-persistence`) | The `LastUsed` persistence change (design amendment 9), which breaks the `ek.Options` coupling and deletes `run_options.py`, the `cli.Options` re-export, `pathlibcutoff` and its two readers, and the test references in both spellings. Also deletes `json_types.py` and the pickle `PATHLIB_CUTOFF`, and stops `find_match_dir_in_cache` mutating the `argparse.Namespace` (user rulings, 2026-08-21). |
   | **4c** `docs/superpowers/plans/2026-08-23-behaviour-changes-4c.md` (executed, complete on branch `behaviour-changes-4c`) | The remaining behaviour changes: the in-virtualenv guard (USER RULING 2026-08-20), `--feeling-lucky`'s missing signal normalization, latent defects 1 and 3, and the residual dead arguments. |
 
-**Next action:** nothing is in progress. **veny 0.2.5 is released
-(2026-11-28)** and `main` is pushed. What the work leaves open is under
-Deferred items and in the two designs' "Not fixed here". The GitHub Release
-for v0.2.5 carries only the generated changelog link, because the work went
-in by direct push and not by pull request; hand-written notes are the
-owner's to ask for.
+**Next action:** **the owner reviews the draft design
+`docs/superpowers/specs/2026-11-28-launch-interpreter-design.md`** and rules
+on its two decisions: A, whether an activated environment's Python launches
+the script on both no-build paths ("activated first", recommended) or each
+path keeps its own rule ("per path"); B, whether a `VIRTUAL_ENV` that names
+no interpreter is ignored with a warning (recommended) or left to crash as
+it does today. Nothing is implemented; the draft is on branch
+`launch-interpreter`, off `main` at `b1befce`. After approval the next step
+is the implementation plan (`superpowers-extended-cc:writing-plans`).
+
+veny 0.2.5 is released (2026-11-28) and `main` is pushed. What that work
+leaves open is under Deferred items and in its two designs' "Not fixed
+here". The GitHub Release for v0.2.5 carries only the generated changelog
+link, because the work went in by direct push and not by pull request;
+hand-written notes are the owner's to ask for.
 
 **veny 0.2.5 is released (2026-11-28)** with the local-module rules and the
 relative-import fix (block below):
@@ -142,6 +151,25 @@ record, kept for its decisions and gotchas.
 
 Future releases need only: bump `__version__` in `src/veny/__init__.py`,
 commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
+
+### Which Python runs the script (2026-11-28): draft design, awaiting the owner
+
+- Design doc: `docs/superpowers/specs/2026-11-28-launch-interpreter-design.md`
+  (draft). On the two paths where veny builds no environment, it launches the
+  script under its own interpreter instead of the one it checked. Under
+  `uv tool install veny` that runs standard-library-only scripts on a Python
+  the user did not choose, and makes the activated-environment path fail for
+  every script that needs a package (measured on 0.2.5, sixteen shapes).
+- Branch: `launch-interpreter`, off `main` at `b1befce`. It holds the draft
+  design and nothing else.
+- Plan: none yet. It is written after the owner approves the design.
+- Two prototypes were measured and thrown away; no prototype code is in the
+  repository. The measuring script, the prototypes' patches and the results
+  are in the gitignored `.superpowers/scratch/2026-11-28-launch-interpreter/`.
+  The scratch tool installs they ran against were in the session's scratch
+  directory and have to be rebuilt; the design's "Measurements" says how.
+- Origin: two deferred items (2026-08-23 and 2026-11-25) became active work
+  and moved into the design doc.
 
 ### Local modules by Python's rules (2026-11-26): merged to `main` at `d91a65a` (2026-11-27), released as 0.2.5 (2026-11-28)
 
@@ -4463,52 +4491,12 @@ wiring rationale and for two Minors deliberately left unfixed.
     which this branch did annotate. **CLOSED 2026-10-19 by the hygiene pass
     (`12b739c`), which annotated 4a too.**
 
-- **The activated-virtualenv branch's success path launches under veny's own
-  interpreter, not necessarily the activated environment's** (found in
-  phase 4c's final review, 2026-08-23; pre-existing, not introduced by 4c —
-  4c only added `announce=True` to this branch's `run_script` call). In
-  `src/veny/pipeline.py`'s `run`, the `elif (active_venv :=
-  last_used.active_virtualenv_dir()) is not None:` branch (around lines
-  846-867) import-checks `environment.venv_python_for(active_venv)` via
-  `verify.check_packages_in_venv(...)`, then on success launches with
-  `run_script(sys.executable, …)` — `sys.executable`, not
-  `environment.venv_python_for(active_venv)`. Those are the same
-  interpreter only when veny itself is installed *inside* the activated
-  venv. Under the documented `uv tool install veny` shape they differ: veny
-  runs from its own tool environment's interpreter, so a passing
-  package check on the *activated* environment is followed by a launch
-  under an interpreter that does not have the packages just verified.
-  4c's guard fix (`d162cc6`) makes this newly reachable and newly visible —
-  before it, a `uv tool install`ed veny could not reach this branch at all,
-  and now that branch prints `Running command: <veny's own python> …`,
-  which reads as if it launched the activated environment when it did not.
-  Task 8's live check (`.superpowers/sdd/2026-08-23-behaviour-changes-4c/task-8-report.md`)
-  exercised only the *failing* side of this branch (missing packages, the
-  deactivate message) — the success side has no end-to-end evidence under a
-  tool-install shape. **No owner assigned.** Do not fix without a live run
-  from a tool-install shape with the package actually present in the
-  activated venv but not in veny's own tool environment — this needs its
-  own plan and its own user ruling, not a fix folded into this review pass.
-
-- **The "all required packages are already installed" branch launches under
-  veny's own interpreter, while classification ran against `python3` on
-  PATH** (found 2026-11-25, writing the upgrade guide; pre-existing, not in
-  any earlier entry). `pipeline.run` classifies against `ek.find_python()`
-  (the first of `python3`, `python3.12` on PATH that is >= 3.12): the stdlib
-  index and the probe venv both use it. But when nothing needs installing it
-  launches `run_script(sys.executable, ...)`, and under `uv tool install
-  veny` `sys.executable` is the tool environment's interpreter, which need
-  not match. Under the old alias install the two were the same `python3`, so
-  the tool install made this reachable. **Measured live** with veny 0.2.4 and
-  emmykit 0.7.0, python3 on PATH = 3.12.16, veny's own = 3.13.14: a
-  stdlib-only script printing `sys.version` ran on 3.13.14, and `import cgi`
-  (stdlib in 3.12, removed in 3.13) was classified as installed and died
-  with `ModuleNotFoundError: No module named 'cgi'`. User-side workaround:
-  install the tool on the interpreter `find_python` will pick (`uv tool
-  install --python <that path> veny`). **No owner assigned.** The fix is
-  probably to launch with `venv_build_interpreter(target.python_command)`,
-  but it needs a live run under a tool-install shape, the same as the
-  activated-virtualenv entry above.
+- **The two launches under veny's own interpreter** (the activated-virtualenv
+  branch's success path, found 2026-08-23, and the "all required packages
+  are already installed" branch, found 2026-11-25) -- **migrated** on
+  2026-11-28 to `docs/superpowers/specs/2026-11-28-launch-interpreter-design.md`,
+  which now holds both entries' facts, the live runs they asked for, and the
+  workaround. See Current work.
 - **What the local-module rules work leaves wrong** (2026-11-26) is listed
   once, in the design's "Not fixed here"
   (`docs/superpowers/specs/2026-11-26-local-module-rules-design.md`, items 1
