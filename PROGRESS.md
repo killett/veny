@@ -44,15 +44,14 @@ gotchas ledger.
   | **4b** `docs/superpowers/plans/2026-08-21-last-used-persistence.md` (executed, complete on branch `last-used-persistence`) | The `LastUsed` persistence change (design amendment 9), which breaks the `ek.Options` coupling and deletes `run_options.py`, the `cli.Options` re-export, `pathlibcutoff` and its two readers, and the test references in both spellings. Also deletes `json_types.py` and the pickle `PATHLIB_CUTOFF`, and stops `find_match_dir_in_cache` mutating the `argparse.Namespace` (user rulings, 2026-08-21). |
   | **4c** `docs/superpowers/plans/2026-08-23-behaviour-changes-4c.md` (executed, complete on branch `behaviour-changes-4c`) | The remaining behaviour changes: the in-virtualenv guard (USER RULING 2026-08-20), `--feeling-lucky`'s missing signal normalization, latent defects 1 and 3, and the residual dead arguments. |
 
-**Next action:** **the owner reviews the draft design
-`docs/superpowers/specs/2026-11-28-launch-interpreter-design.md`** and rules
-on its two decisions: A, whether an activated environment's Python launches
-the script on both no-build paths ("activated first", recommended) or each
-path keeps its own rule ("per path"); B, whether a `VIRTUAL_ENV` that names
-no interpreter is ignored with a warning (recommended) or left to crash as
-it does today. Nothing is implemented; the draft is on branch
-`launch-interpreter`, off `main` at `b1befce`. After approval the next step
-is the implementation plan (`superpowers-extended-cc:writing-plans`).
+**Next action:** **write the implementation plan for
+`docs/superpowers/specs/2026-11-28-launch-interpreter-design.md`**
+(`superpowers-extended-cc:writing-plans`). The owner approved the design on
+2026-11-28 with both of its recommendations: an activated environment's
+Python launches the script on both no-build paths ("activated first"), and
+a `VIRTUAL_ENV` that names no interpreter is ignored with a warning. Nothing
+is implemented; the design is on branch `launch-interpreter`, off `main` at
+`b1befce`.
 
 veny 0.2.5 is released (2026-11-28) and `main` is pushed. What that work
 leaves open is under Deferred items and in its two designs' "Not fixed
@@ -152,17 +151,17 @@ record, kept for its decisions and gotchas.
 Future releases need only: bump `__version__` in `src/veny/__init__.py`,
 commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
 
-### Which Python runs the script (2026-11-28): draft design, awaiting the owner
+### Which Python runs the script (2026-11-28): design approved, plan not yet written
 
 - Design doc: `docs/superpowers/specs/2026-11-28-launch-interpreter-design.md`
-  (draft). On the two paths where veny builds no environment, it launches the
+  (approved 2026-11-28). On the two paths where veny builds no environment, it launches the
   script under its own interpreter instead of the one it checked. Under
   `uv tool install veny` that runs standard-library-only scripts on a Python
   the user did not choose, and makes the activated-environment path fail for
   every script that needs a package (measured on 0.2.5, sixteen shapes).
-- Branch: `launch-interpreter`, off `main` at `b1befce`. It holds the draft
+- Branch: `launch-interpreter`, off `main` at `b1befce`. It holds the
   design and nothing else.
-- Plan: none yet. It is written after the owner approves the design.
+- Plan: none yet; writing it is the next action.
 - Two prototypes were measured and thrown away; no prototype code is in the
   repository. The measuring script, the prototypes' patches and the results
   are in the gitignored `.superpowers/scratch/2026-11-28-launch-interpreter/`.

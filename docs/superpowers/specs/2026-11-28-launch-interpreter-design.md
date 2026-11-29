@@ -1,9 +1,10 @@
 # Which Python runs the script — design
 
-**Status:** draft, 2026-11-28, awaiting the owner's review. Nothing is
-implemented. Two decisions are the owner's; each is marked **Owner decision**
-and carries a recommendation. Everything in "Measurements" was run, on veny
-0.2.5 from PyPI and on two scratch prototypes.
+**Status:** approved by the owner on 2026-11-28, as drafted that day. Both
+decisions the draft left open went the way it recommended; see "The owner's
+decisions" at the end. Nothing is implemented yet. Everything in
+"Measurements" was run, on veny 0.2.5 from PyPI and on two scratch
+prototypes.
 **Scope:** which interpreter veny launches the user's script with, on the two
 paths where veny builds no environment of its own. No change to how imports
 are scanned, classified, resolved, installed or cached.
@@ -255,3 +256,13 @@ prototypes' patches and today's results are kept in the gitignored
 
 This would ship as 0.2.6. The release follows `RELEASING.md` and is a
 separate, owner-triggered step.
+
+## The owner's decisions
+
+The draft put two decisions to the owner, who approved it as written on
+2026-11-28:
+
+- **A: "activated first".** An activated environment's Python launches the
+  script on both no-build paths. "Per path" is not built.
+- **B: a stale `VIRTUAL_ENV` is ignored, with a warning.** Row 15's
+  traceback goes away with it.
