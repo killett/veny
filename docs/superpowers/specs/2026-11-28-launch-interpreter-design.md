@@ -2,7 +2,8 @@
 
 **Status:** approved by the owner on 2026-11-28, as drafted that day. Both
 decisions the draft left open went the way it recommended; see "The owner's
-decisions" at the end. Nothing is implemented yet. Everything in
+decisions" at the end. Writing the plan amended three points, listed under
+"Amendments made while planning". Nothing is implemented yet. Everything in
 "Measurements" was run, on veny 0.2.5 from PyPI and on two scratch
 prototypes.
 **Scope:** which interpreter veny launches the user's script with, on the two
@@ -266,3 +267,33 @@ The draft put two decisions to the owner, who approved it as written on
   script on both no-build paths. "Per path" is not built.
 - **B: a stale `VIRTUAL_ENV` is ignored, with a warning.** Row 15's
   traceback goes away with it.
+
+## Amendments made while planning (2026-11-28)
+
+Writing the plan (`docs/superpowers/plans/2026-11-28-launch-interpreter.md`)
+meant building the whole change once in a scratch worktree. Three points
+came out differently from the draft above.
+
+1. **The suite's own fixture removes `VIRTUAL_ENV`** (the plan's Task 2).
+   Part 4 did not list this. Started from inside an activated environment,
+   today's suite fails 25 tests, because every test that drives a run with a
+   missing import takes the activated-environment branch; after this change
+   path 1 reads the variable too. The fixture that already isolates `HOME`
+   and the working directory now removes the variable as well.
+2. **The live run is a committed script, `scripts/launch_shapes.py`** (the
+   plan's Task 5), beside `scripts/smoke-install.sh`, not the scratch script
+   Part 4 names. It installs 0.2.5 and the candidate wheel itself, checks
+   every outcome against an expected one, and exits non-zero on any
+   difference. It runs seventeen shapes: the sixteen above and the `import
+   distutils` case from "Not fixed here", item 1. The interpreters it puts
+   on `PATH` are virtual environments, so every outcome is a folder the
+   script built. Each veny gets its own copy of the script folder: veny
+   keeps a script's last-used record beside the script, and with one shared
+   folder the candidate was handed the baseline's cached environment (the
+   script's first run ended 30 of 32 for that reason).
+3. **Four real-run tests, not two** (the plan's Task 1). Part 4 asked for
+   one per no-build path. The plan adds one for decision A (`VIRTUAL_ENV`
+   and `PATH` naming different environments) and one for decision B (a
+   stale `VIRTUAL_ENV`). All four run offline. The path 2 test puts a third
+   interpreter on `PATH`, so veny's own, the target and the activated
+   environment are all different.
