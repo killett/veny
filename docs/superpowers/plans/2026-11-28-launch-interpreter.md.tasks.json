@@ -37,7 +37,7 @@
     {
       "id": 5,
       "subject": "Task 5: The live check under a real tool install",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** A committed script, `scripts/launch_shapes.py`, installs veny 0.2.5 and this branch's wheel as uv tools, runs seventeen shapes through both, and ends `32 of 32 outcomes as expected` with exit status 0.\n\n> **USER-ORDERED GATE — NON-SKIPPABLE.** This task was requested by the user in the current conversation. It MUST NOT be closed by walking around it, by declaring it \"verified inline\", or by substituting a cheaper check. Close only after every item in `acceptanceCriteria` has been re-validated independently, with output captured.\n\n**Files:**\n- Create: `scripts/launch_shapes.py`\n- Modify: `pyproject.toml` (one entry under `[tool.ruff.lint.per-file-ignores]`)\n\n**Acceptance Criteria:**\n- [ ] `pixi run python scripts/launch_shapes.py --candidate dist/candidate/veny-0.2.5-py3-none-any.whl` exits 0 and its last line begins `32 of 32 outcomes as expected.`\n- [ ] Its output has an `[ok]` line for `baseline` and for `candidate` in every shape except 13 and 16, which have one `source tree` line each: 32 `[ok]` lines, no `WRONG`.\n- [ ] The whole output of that run is in the task's report.\n- [ ] `pixi run ruff check .` prints `All checks passed!` and `pixi run mypy .` ends `Found 22 errors in 6 files`.\n- [ ] `pixi run pytest -q` still ends `637 passed, 1 xfailed`.\n\n**Verify:** `pixi run python scripts/launch_shapes.py --candidate dist/candidate/veny-0.2.5-py3-none-any.whl` → last line `32 of 32 outcomes as expected. Output kept in <folder>.`, exit status 0\n\n```json:metadata\n{\"files\": [\"scripts/launch_shapes.py\", \"pyproject.toml\"], \"verifyCommand\": \"pixi run python scripts/launch_shapes.py --candidate dist/candidate/veny-0.2.5-py3-none-any.whl\", \"acceptanceCriteria\": [\"`pixi run python scripts/launch_shapes.py --candidate dist/candidate/veny-0.2.5-py3-none-any.whl` exits 0 and its last line begins `32 of 32 outcomes as expected.`\", \"Its output has an `[ok]` line for `baseline` and for `candidate` in every shape except 13 and 16, which have one `source tree` line each: 32 `[ok]` lines, no `WRONG`.\", \"The whole output of that run is in the task's report.\", \"`pixi run ruff check .` prints `All checks passed!` and `pixi run mypy .` ends `Found 22 errors in 6 files`.\", \"`pixi run pytest -q` still ends `637 passed, 1 xfailed`.\"], \"modelTier\": \"standard\", \"userGate\": true, \"tags\": [\"user-gate\"], \"requireEvidenceTokens\": [[\"baseline\"], [\"candidate\"]]}\n```",
       "blockedBy": [
         4
@@ -53,5 +53,5 @@
       ]
     }
   ],
-  "lastUpdated": "2026-11-30T02:27:58Z"
+  "lastUpdated": "2026-11-30T02:37:14Z"
 }
