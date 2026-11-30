@@ -10,7 +10,7 @@
     {
       "id": 2,
       "subject": "Task 2: The suite does not inherit an activated environment",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** The suite's autouse fixture removes `VIRTUAL_ENV`, so the tests behave the same whether or not the developer running them has an environment activated.\n\n**Files:**\n- Modify: `tests/conftest.py` (the one fixture in it)\n\n**Acceptance Criteria:**\n- [ ] Before the change, `VIRTUAL_ENV=\"$PWD/.pixi/envs/default\" pixi run pytest -q` ends `25 failed, 597 passed, 5 xfailed`.\n- [ ] After it, the same command ends `622 passed, 5 xfailed`.\n- [ ] `pixi run pytest -q`, with no variable set, still ends `622 passed, 5 xfailed`.\n\n**Verify:** `VIRTUAL_ENV=\"$PWD/.pixi/envs/default\" pixi run pytest -q` → `622 passed, 5 xfailed`\n\n```json:metadata\n{\"files\": [\"tests/conftest.py\"], \"verifyCommand\": \"VIRTUAL_ENV=\\\"$PWD/.pixi/envs/default\\\" pixi run pytest -q\", \"acceptanceCriteria\": [\"Before the change, `VIRTUAL_ENV=\\\"$PWD/.pixi/envs/default\\\" pixi run pytest -q` ends `25 failed, 597 passed, 5 xfailed`.\", \"After it, the same command ends `622 passed, 5 xfailed`.\", \"`pixi run pytest -q`, with no variable set, still ends `622 passed, 5 xfailed`.\"], \"modelTier\": \"mechanical\"}\n```",
       "blockedBy": [
         1
@@ -53,5 +53,5 @@
       ]
     }
   ],
-  "lastUpdated": "2026-11-30T02:11:31Z"
+  "lastUpdated": "2026-11-30T02:17:11Z"
 }
