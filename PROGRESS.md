@@ -44,15 +44,19 @@ gotchas ledger.
   | **4b** `docs/superpowers/plans/2026-08-21-last-used-persistence.md` (executed, complete on branch `last-used-persistence`) | The `LastUsed` persistence change (design amendment 9), which breaks the `ek.Options` coupling and deletes `run_options.py`, the `cli.Options` re-export, `pathlibcutoff` and its two readers, and the test references in both spellings. Also deletes `json_types.py` and the pickle `PATHLIB_CUTOFF`, and stops `find_match_dir_in_cache` mutating the `argparse.Namespace` (user rulings, 2026-08-21). |
   | **4c** `docs/superpowers/plans/2026-08-23-behaviour-changes-4c.md` (executed, complete on branch `behaviour-changes-4c`) | The remaining behaviour changes: the in-virtualenv guard (USER RULING 2026-08-20), `--feeling-lucky`'s missing signal normalization, latent defects 1 and 3, and the residual dead arguments. |
 
-**Next action:** **the owner decides on merging `launch-interpreter` and on
-releasing 0.2.6** (`RELEASING.md`). All six tasks of
-`docs/superpowers/plans/2026-11-28-launch-interpreter.md` are done on that
-branch. veny now launches the script under the interpreter it checked it
-against: an activated environment's Python when one is activated, otherwise
-`python3` from `PATH`. A `VIRTUAL_ENV` that names no interpreter is ignored,
-with a warning. The live check under a real tool install
-(`scripts/launch_shapes.py`) ended `32 of 32 outcomes as expected`. Nothing
-is merged, pushed or released.
+**Next action:** **the push and the 0.2.6 release wait for the owner**
+(`RELEASING.md`). Branch `launch-interpreter` was merged to `main` at
+`f7174f9` on 2026-11-30 (a `--no-ff` merge, on the owner's instruction;
+branch deleted after merging). All six tasks of
+`docs/superpowers/plans/2026-11-28-launch-interpreter.md` are in it. veny
+now launches the script under the interpreter it checked it against: an
+activated environment's Python when one is activated, otherwise `python3`
+from `PATH`. A `VIRTUAL_ENV` that names no interpreter is ignored, with a
+warning. The live check under a real tool install
+(`scripts/launch_shapes.py`) ended `32 of 32 outcomes as expected`. Gates on
+`main` after the merge: `637 passed, 1 xfailed`, ruff clean, mypy at 22.
+Nothing after `b1befce` (`origin/main`, fetched 2026-11-30) is pushed, and
+nothing here is released.
 
 veny 0.2.5 is released (2026-11-28) and `main` is pushed. What that work
 leaves open is under Deferred items and in its two designs' "Not fixed
@@ -152,7 +156,7 @@ record, kept for its decisions and gotchas.
 Future releases need only: bump `__version__` in `src/veny/__init__.py`,
 commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
 
-### Which Python runs the script (2026-11-28): implemented on branch `launch-interpreter`, not merged or released
+### Which Python runs the script (2026-11-28): merged to `main` at `f7174f9` (2026-11-30), not pushed or released
 
 - Design doc: `docs/superpowers/specs/2026-11-28-launch-interpreter-design.md`
   (approved 2026-11-28). Through 0.2.5, on the two paths where veny builds
@@ -162,8 +166,13 @@ commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
   made the activated-environment path fail for every script that needed a
   package found only in that environment (measured on 0.2.5, sixteen
   shapes).
-- Branch: `launch-interpreter`, off `main` at `b1befce`. It holds the
-  design, the plan and the plan's six tasks.
+- Branch: `launch-interpreter`, off `main` at `b1befce`, merged at
+  `f7174f9` (a `--no-ff` merge) and deleted after merging; its last commit
+  was `b00452f`. It held the design, the plan, the plan's six tasks and the
+  whole-branch review's one fix wave (documentation only).
+- Gates on `main` after the merge (2026-11-30): `pixi run pytest --cov`
+  **637 passed, 1 xfailed**, 91% coverage; `ruff check` and `ruff format
+  --check` clean; mypy **22 errors in 6 files**.
 - Plan: `docs/superpowers/plans/2026-11-28-launch-interpreter.md`, all six
   tasks complete. The suite is 622 → 637 passed, with the one expected
   failure it already had (row 8 of the local-module rules); mypy is at 22.
@@ -4537,8 +4546,8 @@ wiring rationale and for two Minors deliberately left unfixed.
   against the target. **No owner assigned.**
 - **A launch veny cannot start ends in a traceback** (found by the
   launch-interpreter whole-branch review, 2026-11-28). `run_script` has no
-  `OSError` handling. On branch `launch-interpreter` a script that needs
-  nothing installed runs in the activated environment, so an activated
+  `OSError` handling. Since the launch-interpreter merge (`f7174f9`) a
+  script that needs nothing installed runs in the activated environment, so an activated
   environment whose `bin/python` exists but cannot run (measured: not
   executable, `PermissionError`, exit 1), or one deleted between
   `_activated_python`'s check and the launch, gives a traceback where 0.2.5

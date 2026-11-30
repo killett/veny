@@ -5,7 +5,8 @@ decisions the draft left open went the way it recommended; see "The owner's
 decisions" at the end. Writing the plan amended three points, listed under
 "Amendments made while planning". Implemented on branch `launch-interpreter`
 by `docs/superpowers/plans/2026-11-28-launch-interpreter.md`; the live check
-that plan adds ended `32 of 32 outcomes as expected`. Everything in
+that plan adds ended `32 of 32 outcomes as expected`. Merged to `main` at
+`f7174f9` on 2026-11-30. Everything in
 "Measurements" was run, on veny 0.2.5 from PyPI and on two scratch
 prototypes.
 **Scope:** which interpreter veny launches the user's script with, on the two
