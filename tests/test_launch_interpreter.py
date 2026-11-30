@@ -32,6 +32,7 @@ WHERE_AM_I = "import os\nimport sys\n\nprint(os.path.realpath(sys.prefix))\n"
 # which makes all four pass. strict, so that the task cannot forget to.
 NOT_YET = pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="veny still launches its own interpreter on the two no-build paths",
 )
 
