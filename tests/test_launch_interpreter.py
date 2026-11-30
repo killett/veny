@@ -28,15 +28,6 @@ SRC = REPO_ROOT / "src"
 WHERE_AM_I = "import os\nimport sys\n\nprint(os.path.realpath(sys.prefix))\n"
 
 
-# Removed by Task 4 of docs/superpowers/plans/2026-11-28-launch-interpreter.md,
-# which makes all four pass. strict, so that the task cannot forget to.
-NOT_YET = pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="veny still launches its own interpreter on the two no-build paths",
-)
-
-
 def _an_environment(folder: Path) -> Path:
     """Build a virtual environment without pip and return its folder."""
     subprocess.run(
@@ -121,7 +112,6 @@ def _run_veny(
     return result, result.stdout + result.stderr
 
 
-@NOT_YET
 def test_a_script_that_needs_nothing_runs_under_python3_from_path(
     tmp_path: Path, environments: tuple[Path, Path]
 ) -> None:
@@ -149,7 +139,6 @@ def test_a_script_that_needs_nothing_runs_under_python3_from_path(
     assert os.path.realpath(target) in result.stdout.splitlines(), output
 
 
-@NOT_YET
 def test_a_script_runs_in_the_activated_environment_that_has_its_package(
     tmp_path: Path, environments: tuple[Path, Path]
 ) -> None:
@@ -182,7 +171,6 @@ def test_a_script_runs_in_the_activated_environment_that_has_its_package(
     assert os.path.realpath(activated) in result.stdout.splitlines(), output
 
 
-@NOT_YET
 def test_an_activated_environment_runs_the_script_even_when_path_names_another(
     tmp_path: Path, environments: tuple[Path, Path]
 ) -> None:
@@ -211,7 +199,6 @@ def test_an_activated_environment_runs_the_script_even_when_path_names_another(
     assert os.path.realpath(activated) in result.stdout.splitlines(), output
 
 
-@NOT_YET
 def test_a_virtual_env_that_is_gone_is_ignored_with_a_warning(
     tmp_path: Path, environments: tuple[Path, Path]
 ) -> None:

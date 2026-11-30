@@ -128,6 +128,10 @@ def venv_build_interpreter(python_command: str) -> str:
     from PATH (emmykit returns None, spelled "" at this str-typed boundary),
     and only then does the running interpreter serve.
 
+    The same interpreter launches a script that needs no environment built
+    when none is activated (the first branch of pipeline.run), and for the
+    same reason: it is the Python the script was classified against.
+
     The result is resolved to an absolute path with shutil.which() before it is
     returned. A bare command name like "python3" is not safe to hand to `uv
     venv --python`: uv treats a bare name as a request and resolves it through
