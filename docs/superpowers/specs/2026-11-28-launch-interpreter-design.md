@@ -6,7 +6,7 @@ decisions" at the end. Writing the plan amended three points, listed under
 "Amendments made while planning". Implemented on branch `launch-interpreter`
 by `docs/superpowers/plans/2026-11-28-launch-interpreter.md`; the live check
 that plan adds ended `32 of 32 outcomes as expected`. Merged to `main` at
-`f7174f9` on 2026-11-30. Everything in
+`f7174f9` on 2026-11-30 and released as 0.2.6 the same day. Everything in
 "Measurements" was run, on veny 0.2.5 from PyPI and on two scratch
 prototypes.
 **Scope:** which interpreter veny launches the user's script with, on the two
@@ -259,7 +259,7 @@ prototypes' patches and today's results are kept in the gitignored
 ## Release
 
 This would ship as 0.2.6. The release follows `RELEASING.md` and is a
-separate, owner-triggered step.
+separate, owner-triggered step. (It shipped as 0.2.6 on 2026-11-30.)
 
 ## The owner's decisions
 

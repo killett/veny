@@ -44,21 +44,34 @@ gotchas ledger.
   | **4b** `docs/superpowers/plans/2026-08-21-last-used-persistence.md` (executed, complete on branch `last-used-persistence`) | The `LastUsed` persistence change (design amendment 9), which breaks the `ek.Options` coupling and deletes `run_options.py`, the `cli.Options` re-export, `pathlibcutoff` and its two readers, and the test references in both spellings. Also deletes `json_types.py` and the pickle `PATHLIB_CUTOFF`, and stops `find_match_dir_in_cache` mutating the `argparse.Namespace` (user rulings, 2026-08-21). |
   | **4c** `docs/superpowers/plans/2026-08-23-behaviour-changes-4c.md` (executed, complete on branch `behaviour-changes-4c`) | The remaining behaviour changes: the in-virtualenv guard (USER RULING 2026-08-20), `--feeling-lucky`'s missing signal normalization, latent defects 1 and 3, and the residual dead arguments. |
 
-**Next action:** **the push and the 0.2.6 release wait for the owner**
-(`RELEASING.md`). Branch `launch-interpreter` was merged to `main` at
-`f7174f9` on 2026-11-30 (a `--no-ff` merge, on the owner's instruction;
-branch deleted after merging). All six tasks of
-`docs/superpowers/plans/2026-11-28-launch-interpreter.md` are in it. veny
-now launches the script under the interpreter it checked it against: an
-activated environment's Python when one is activated, otherwise `python3`
-from `PATH`. A `VIRTUAL_ENV` that names no interpreter is ignored, with a
-warning. The live check under a real tool install
-(`scripts/launch_shapes.py`) ended `32 of 32 outcomes as expected`. Gates on
-`main` after the merge: `637 passed, 1 xfailed`, ruff clean, mypy at 22.
-Nothing after `b1befce` (`origin/main`, fetched 2026-11-30) is pushed, and
-nothing here is released.
+**Next action:** nothing is in progress. **veny 0.2.6 is released
+(2026-11-30)** and `main` is pushed. What the launch-interpreter work leaves
+open is in its design's "Not fixed here" and in Deferred items, two of them
+found by its whole-branch review: "A launch veny cannot start ends in a
+traceback" and "`--justprint` does not warn about a stale `VIRTUAL_ENV`".
 
-veny 0.2.5 is released (2026-11-28) and `main` is pushed. What that work
+**veny 0.2.6 is released (2026-11-30)** with the launch-interpreter work
+(block below): veny now launches the script under the interpreter it
+checked it against, an activated environment's Python when one is
+activated, otherwise `python3` from `PATH`.
+- Branch `launch-interpreter` merged to `main` at `f7174f9` (a `--no-ff`
+  merge, on the owner's instruction; branch deleted after merging).
+- `main` pushed at `fe29021`; `test.yml` green on ubuntu 3.12 and 3.13 and
+  macOS 3.13, each `637 passed, 1 xfailed`.
+- Bump at `8077017`, `test.yml` green again, tagged `v0.2.6`. Before the tag
+  was pushed, `scripts/launch_shapes.py` on the built
+  `veny-0.2.6-py3-none-any.whl` ended `32 of 32 outcomes as expected`.
+- The release workflow is green (build and publish), and the GitHub Release
+  has been cut with hand-written notes (what changed, what was fixed, the
+  one known issue) above the generated changelog link.
+- Verified from PyPI: `uv tool run --refresh --from veny==0.2.6 veny
+  --version` printed `veny 0.2.6`, with emmykit 0.7.0 (the first attempt,
+  a minute after publishing, said no such version: index lag; the retry
+  worked). The wheel downloaded from PyPI, its sha256 checked against
+  PyPI's, also ended `32 of 32 outcomes as expected` through
+  `scripts/launch_shapes.py`.
+
+veny 0.2.5 is released (2026-11-28). What that work
 leaves open is under Deferred items and in its two designs' "Not fixed
 here". The GitHub Release for v0.2.5 carries only the generated changelog
 link, because the work went in by direct push and not by pull request;
@@ -156,7 +169,7 @@ record, kept for its decisions and gotchas.
 Future releases need only: bump `__version__` in `src/veny/__init__.py`,
 commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
 
-### Which Python runs the script (2026-11-28): merged to `main` at `f7174f9` (2026-11-30), not pushed or released
+### Which Python runs the script (2026-11-28): merged to `main` at `f7174f9` (2026-11-30), released as 0.2.6 (2026-11-30)
 
 - Design doc: `docs/superpowers/specs/2026-11-28-launch-interpreter-design.md`
   (approved 2026-11-28). Through 0.2.5, on the two paths where veny builds
@@ -181,14 +194,11 @@ commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
   both, and the two development shapes once each, against the source tree.
   It ended `32 of 32 outcomes as expected`. It needs the network and is not
   part of `pixi run test`.
-- Release: not done. This would ship as 0.2.6; the bump, tag and release
-  follow `RELEASING.md` when the owner asks. Run `scripts/launch_shapes.py`
-  against the release wheel first. The release notes should say the
-  behaviour change in so many words: a script that needs nothing installed
-  now runs on `python3` from `PATH`, not on veny's own Python; and with an
-  environment activated, the script runs in that environment even when it
-  needs nothing installed, including an older Python, where the design's
-  "Not fixed here", item 1, applies.
+- Release: 0.2.6, on 2026-11-30 (bump `8077017`, tag `v0.2.6`), on the
+  owner's instruction; the steps and their checks are at the top of Current
+  work. The GitHub Release's notes state the behaviour change, including the
+  case the design's "Not fixed here", item 1, describes, and the known issue
+  in Deferred items.
 - Two prototypes were measured and thrown away; no prototype code is in the
   repository. The measuring script, the prototypes' patches and the results
   are in the gitignored `.superpowers/scratch/2026-11-28-launch-interpreter/`.
