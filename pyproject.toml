@@ -139,6 +139,11 @@ ignore = [
 # __file__, which would silently run that phase's layers instead of these
 # twenty-two.)
 "scripts/differential_4c.py" = ["ANN401", "S606"]
+# launch_shapes.py installs veny as a uv tool and runs it, in seventeen
+# shapes: running uv and veny is the whole of what it does. Every command is
+# built from fixed strings and from paths the script itself created. It
+# carries no asserts, so S101 stays enforced here.
+"scripts/launch_shapes.py" = ["S603"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

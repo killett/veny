@@ -193,6 +193,25 @@ class _CapturedRun(list):  # type: ignore[type-arg]
         self.requirements: list[state.Requirements] = []
 
 
+def _target_python(tmp_path):
+    """Where _drive_main puts the python3 a run classifies against."""
+    return tmp_path / "target" / "bin" / "python3"
+
+
+def _an_activated_environment(monkeypatch, tmp_path, name="activated"):
+    """Activate an environment that holds an interpreter, and return its folder.
+
+    The interpreter is an empty file. Nothing in these tests runs it, but veny
+    ignores a VIRTUAL_ENV that names no interpreter at all.
+    """
+    active = tmp_path / name
+    python = active / "bin" / "python"
+    python.parent.mkdir(parents=True, exist_ok=True)
+    python.write_text("")
+    monkeypatch.setenv("VIRTUAL_ENV", os.fspath(active))
+    return active
+
+
 def _drive_main(
     monkeypatch, tmp_path, argv, *, uninstalled, all_imports, script_args=()
 ):
@@ -221,9 +240,13 @@ def _drive_main(
         against the very values main() wired through, and a list that
         receives one entry per script launch -- the exact command main()
         handed subprocess.run, as strings. The second is what lets a branch
-        test tell "ran under sys.executable" apart from "ran under the
-        venv's interpreter"; the old stub discarded its arguments, so no test
-        could see which interpreter ran the script.
+        test tell which interpreter ran the script; the old stub discarded
+        its arguments, so no test could see it.
+
+    The run's target interpreter -- the python3 veny classifies against -- is
+    a file this helper creates at _target_python(tmp_path). It is not the
+    interpreter running the tests, so a launch under the target can be told
+    from a launch under sys.executable on any machine.
     """
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
@@ -231,7 +254,11 @@ def _drive_main(
     script.write_text("import thing\n")
     monkeypatch.setenv("HOME", os.fspath(home))
     monkeypatch.setattr(sys, "argv", ["veny", *argv, os.fspath(script), *script_args])
-    monkeypatch.setattr(ek, "find_python", lambda: "python3")
+    target_python = _target_python(tmp_path)
+    target_python.parent.mkdir(parents=True, exist_ok=True)
+    target_python.write_text("")
+    target_python.chmod(0o755)
+    monkeypatch.setattr(ek, "find_python", lambda: os.fspath(target_python))
     monkeypatch.setattr(
         stdlib_index,
         "resolve",
@@ -552,9 +579,7 @@ def test_main_checks_the_surrounding_virtualenv_against_this_runs_imports(
     than the one VIRTUAL_ENV names -- e.g. sys.prefix, which under pytest is
     veny's own environment, not the one the run activated.
     """
-    active = tmp_path / "activated-venv"
-    active.mkdir()
-    monkeypatch.setenv("VIRTUAL_ENV", os.fspath(active))
+    active = _an_activated_environment(monkeypatch, tmp_path, "activated-venv")
     _drive_main(
         monkeypatch,
         tmp_path,
@@ -892,18 +917,26 @@ def test_main_asks_the_last_used_loader_about_this_script(monkeypatch, tmp_path)
     # never call it.
 
 
-def test_main_runs_the_script_under_the_running_interpreter_when_nothing_is_missing(
+def test_main_runs_the_script_under_the_target_interpreter_when_nothing_is_missing(
     monkeypatch, tmp_path
 ):
-    """With no uninstalled imports, main() runs the script under sys.executable.
+    """With no uninstalled imports and nothing activated, the target runs the script.
 
-    Behaviour under test: the first of main()'s four branches. Concrete bug
-    this catches: routing this branch through the venv interpreter instead --
-    which the cached-venv branch below legitimately does -- would make a run
-    that needs no environment build a venv anyway, or crash on a venv_python
-    that is None. Expected value obtained from the branch's own contract: no
-    environment was acquired, so the only interpreter available is the one
-    veny is running under.
+    Behaviour under test: the first of main()'s four branches, with no
+    environment activated. The target interpreter is the python3 the imports
+    were classified against.
+
+    Concrete bug this catches: launching sys.executable, as veny did through
+    0.2.5. Under `uv tool install veny` that is veny's own private
+    interpreter, so the script ran on a Python the user did not choose and
+    died whenever that Python's standard library lacked a module python3
+    has. A second bug this catches: routing this branch through a venv
+    interpreter, which the cached-venv branch below legitimately does, and
+    crashing on a venv_python that is None.
+
+    Expected value obtained by construction: _drive_main creates the target
+    interpreter at _target_python(tmp_path), a file that is not the
+    interpreter running this test.
     """
     captured, launched = _drive_main(
         monkeypatch, tmp_path, ["--rawlog"], uninstalled=set(), all_imports={"os"}
@@ -912,7 +945,156 @@ def test_main_runs_the_script_under_the_running_interpreter_when_nothing_is_miss
     status = cli.main()
 
     assert status == 0
+    assert launched == [
+        [os.fspath(_target_python(tmp_path)), os.fspath(tmp_path / "script.py")]
+    ]
+
+
+def test_main_runs_the_script_under_its_own_interpreter_when_path_has_no_python3(
+    monkeypatch, tmp_path
+):
+    """With no suitable python3 on PATH, veny's own interpreter is the target.
+
+    Behaviour under test: the fallback. emmykit finds no Python of 3.12 or
+    later on PATH, so imports were classified against the interpreter veny
+    runs on, and that interpreter launches the script.
+
+    Concrete bug this catches: handing run_script the empty string that
+    stands for "no target" at this boundary. subprocess would be asked to
+    execute "" and the run would end in a traceback on every machine whose
+    PATH has no recent python3 -- a cron job's PATH, typically.
+
+    Expected value obtained from venv_build_interpreter's contract, which
+    tests/test_venv_naming.py pins on its own: "" resolves to sys.executable.
+    """
+    captured, launched = _drive_main(
+        monkeypatch, tmp_path, ["--rawlog"], uninstalled=set(), all_imports={"os"}
+    )
+    monkeypatch.setattr(ek, "find_python", lambda: None)
+
+    status = cli.main()
+
+    assert status == 0
     assert launched == [[sys.executable, os.fspath(tmp_path / "script.py")]]
+
+
+def test_an_activated_environment_runs_a_script_that_needs_nothing(
+    monkeypatch, tmp_path
+):
+    """With an environment activated, its python runs even a script that needs nothing.
+
+    Behaviour under test: "activated first", the owner's decision A, on the
+    first branch.
+
+    Concrete bug this catches: launching the target on this branch while the
+    activated-environment branch launches the activated python. A script
+    would then move from one interpreter to another the day it gains its
+    first third-party import.
+
+    Expected value obtained by construction: the activated environment's
+    bin/python, which _an_activated_environment creates and which is a
+    different file from the target _drive_main creates.
+    """
+    active = _an_activated_environment(monkeypatch, tmp_path)
+    captured, launched = _drive_main(
+        monkeypatch, tmp_path, ["--rawlog"], uninstalled=set(), all_imports={"os"}
+    )
+
+    status = cli.main()
+
+    assert status == 0
+    assert launched == [
+        [os.fspath(active / "bin" / "python"), os.fspath(tmp_path / "script.py")]
+    ]
+
+
+def test_a_stale_virtual_env_leaves_a_script_that_needs_nothing_to_the_target(
+    monkeypatch, tmp_path, caplog
+):
+    """A VIRTUAL_ENV naming a deleted folder does not decide which python runs.
+
+    Behaviour under test: the owner's decision B, on the first branch.
+
+    Concrete bug this catches: launching <deleted folder>/bin/python.
+    subprocess raises FileNotFoundError and a run that 0.2.5 completed ends
+    in a traceback. A second bug this catches: ignoring the variable in
+    silence, so the user never learns the environment they believe they are
+    in was not used.
+
+    Expected values: the target by construction, as in the tests above; the
+    warning's wording from the design, Part 1, exactly once.
+    """
+    gone = tmp_path / "gone"
+    monkeypatch.setenv("VIRTUAL_ENV", os.fspath(gone))
+    captured, launched = _drive_main(
+        monkeypatch, tmp_path, [], uninstalled=set(), all_imports={"os"}
+    )
+
+    with caplog.at_level(logging.WARNING):
+        status = cli.main()
+
+    assert status == 0
+    assert launched == [
+        [os.fspath(_target_python(tmp_path)), os.fspath(tmp_path / "script.py")]
+    ]
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert warnings == [
+        f"VIRTUAL_ENV names {gone}, which has no Python interpreter in it. Ignoring it."
+    ]
+
+
+def test_a_stale_virtual_env_sends_a_run_with_a_missing_import_to_the_cache(
+    monkeypatch, tmp_path
+):
+    """A VIRTUAL_ENV naming a deleted folder does not block the cache search.
+
+    Behaviour under test: the owner's decision B, when the script needs a
+    package.
+
+    Concrete bug this catches: taking the activated-environment branch for a
+    folder that is gone. 0.2.5 does, and ends in a FileNotFoundError
+    traceback from emmykit's ensure_dir; a guard that only swallowed the
+    error would instead tell the user to deactivate an environment that does
+    not exist. Either way the cache search is never reached.
+
+    Expected value: one call to the cache search, the same thing
+    test_main_ignores_venys_own_virtualenv_and_goes_to_the_cache pins for a
+    run with nothing activated; and no package check at all, because there is
+    no environment to check.
+    """
+    monkeypatch.setenv("VIRTUAL_ENV", os.fspath(tmp_path / "gone"))
+    _drive_main(
+        monkeypatch,
+        tmp_path,
+        [],
+        uninstalled={cli.ResolvedImport(import_name="thing", pip_name="thing-pkg")},
+        all_imports={"thing"},
+    )
+    searched: list[object] = []
+    checked: list[object] = []
+
+    def search_spy(args, **kwargs):
+        searched.append(args)
+        return None
+
+    def check_spy(venv_python, **kwargs):
+        checked.append(venv_python)
+        return False
+
+    monkeypatch.setattr(cache_search, "find_match_dir_in_cache", search_spy)
+    monkeypatch.setattr(verify, "check_packages_in_venv", check_spy)
+    # A cache miss would otherwise fall through to a real setup_virtualenv,
+    # which shells out to uv. The stub is the one the test named above uses.
+    monkeypatch.setattr(
+        pipeline,
+        "setup_virtualenv",
+        lambda settings, target, requirements, **kwargs: (requirements, None, False),
+    )
+
+    cli.main()
+
+    assert len(searched) == 1
+    assert checked == []
 
 
 def test_main_runs_the_script_under_the_cached_venvs_interpreter_on_a_cache_hit(
@@ -1003,9 +1185,7 @@ def test_main_checks_the_virtualenv_it_is_running_inside(monkeypatch, tmp_path):
     obtained by construction: environment.venv_python_for puts the
     interpreter at <venv>/bin/python.
     """
-    active = tmp_path / "activated"
-    active.mkdir()
-    monkeypatch.setenv("VIRTUAL_ENV", os.fspath(active))
+    active = _an_activated_environment(monkeypatch, tmp_path)
     captured, launched = _drive_main(
         monkeypatch,
         tmp_path,
@@ -1492,9 +1672,7 @@ def _an_active_virtualenv_that_satisfies_the_run(
     monkeypatch, tmp_path, argv, script_args=()
 ):
     """Drive a run from inside an activated venv that has everything needed."""
-    active = tmp_path / "activated"
-    active.mkdir(exist_ok=True)
-    monkeypatch.setenv("VIRTUAL_ENV", os.fspath(active))
+    _an_activated_environment(monkeypatch, tmp_path)
     _, launched = _drive_main(
         monkeypatch,
         tmp_path,
@@ -1552,19 +1730,22 @@ def test_every_launch_announces_the_command_it_is_about_to_run(
         in caplog.text
     )
 
-    # 2. Nothing to install: the bare interpreter launch.
+    # 2. Nothing to install: the target interpreter launch.
     caplog.clear()
     _drive_main(monkeypatch, tmp_path, [], uninstalled=set(), all_imports={"os"})
     with caplog.at_level(logging.INFO):
         cli.main()
-    assert f"Running command: {sys.executable} {script}" in caplog.text
+    assert f"Running command: {_target_python(tmp_path)} {script}" in caplog.text
 
     # 3. The activated virtualenv satisfied the run.
     caplog.clear()
     _an_active_virtualenv_that_satisfies_the_run(monkeypatch, tmp_path, [])
     with caplog.at_level(logging.INFO):
         cli.main()
-    assert f"Running command: {sys.executable} {script}" in caplog.text
+    assert (
+        f"Running command: {tmp_path / 'activated' / 'bin' / 'python'} {script}"
+        in caplog.text
+    )
 
     # 4. --feeling-lucky, which reports with print() rather than logging for
     #    everything else it says, because it runs before logging is
@@ -1641,13 +1822,20 @@ def test_every_launch_path_passes_the_scripts_own_arguments_through(
         script_args=passed,
     )
     cli.main()
-    assert launched == [[sys.executable, script, "--epochs", "50"]]
+    assert launched == [[os.fspath(_target_python(tmp_path)), script, "--epochs", "50"]]
 
     launched = _an_active_virtualenv_that_satisfies_the_run(
         monkeypatch, tmp_path, [], script_args=passed
     )
     cli.main()
-    assert launched == [[sys.executable, script, "--epochs", "50"]]
+    assert launched == [
+        [
+            os.fspath(tmp_path / "activated" / "bin" / "python"),
+            script,
+            "--epochs",
+            "50",
+        ]
+    ]
 
     lucky_python, launched = _a_lucky_run(monkeypatch, tmp_path, [], script_args=passed)
     cli.main()
@@ -1666,20 +1854,27 @@ def test_a_satisfied_surrounding_virtualenv_runs_the_script_under_it(
     handed to run_script here could both be replaced with a wrong path and
     the whole suite stayed green.
 
-    Concrete bug this catches: launching the venv veny would have built (or
-    None) instead of the interpreter veny is running under, on the one branch
-    where no environment was acquired at all -- so a run from inside a
-    perfectly good activated environment either crashes on a None path or
-    runs the user's script somewhere else entirely. Expected value obtained
-    from the branch's contract: the surrounding environment already has the
-    packages, so sys.executable is the interpreter that has them.
+    Concrete bug this catches: launching sys.executable, as veny did through
+    0.2.5. The package check had just passed against the activated
+    environment, and the script was then run by veny's own interpreter,
+    which under `uv tool install veny` has none of those packages -- so every
+    script that needed one died with ModuleNotFoundError after veny reported
+    nothing wrong. A second bug this catches: launching the venv veny would
+    have built (or None), on the one branch where no environment was acquired
+    at all. Expected value obtained by construction: the activated
+    environment's bin/python, the same file the package check is handed.
     """
     launched = _an_active_virtualenv_that_satisfies_the_run(monkeypatch, tmp_path, [])
 
     status = cli.main()
 
     assert status == 0
-    assert launched == [[sys.executable, os.fspath(tmp_path / "script.py")]]
+    assert launched == [
+        [
+            os.fspath(tmp_path / "activated" / "bin" / "python"),
+            os.fspath(tmp_path / "script.py"),
+        ]
+    ]
 
 
 def test_feeling_lucky_launches_the_interpreter_the_loader_named(monkeypatch, tmp_path):

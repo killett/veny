@@ -35,9 +35,9 @@ import re
 import shlex  # For safely quoting shell commands
 import shutil
 import subprocess
-import sys
 import tempfile
 from collections.abc import Callable, Iterator, Mapping
+from pathlib import Path
 
 import emmykit as ek
 
@@ -306,6 +306,38 @@ def list_packages(
         extra_requirements=extra_requirements,
     )
     return scan, requirements
+
+
+def _activated_python() -> Path | None:
+    """Return the interpreter of the environment the user activated, if any.
+
+    The one place that turns VIRTUAL_ENV into an interpreter, so the
+    interpreter the package check asks and the interpreter the script is
+    launched with cannot differ.
+
+    A VIRTUAL_ENV that names no interpreter is not an activated environment:
+    the folder was deleted, or never was a virtual environment, or its link to
+    a base Python is dangling. That gets one warning and reads as None, so the
+    run carries on as if nothing were activated instead of handing subprocess
+    a python that is not there.
+
+    Returns:
+        The activated environment's python, unresolved -- it is a symlink, and
+        Python finds the environment from the path it was started by -- or
+        None when nothing usable is activated.
+    """
+    declared = last_used.active_virtualenv_dir()
+    if declared is None:
+        return None
+    if ek.safe_is_dir(declared):
+        python = environment.venv_python_for(declared)
+        if ek.safe_is_file(python):
+            return python
+    logging.warning(
+        "VIRTUAL_ENV names %s, which has no Python interpreter in it. Ignoring it.",
+        declared,
+    )
+    return None
 
 
 def run_script(
@@ -846,12 +878,22 @@ def run(
     if getattr(args, "justprint", False):
         return 0
 
+    # The script runs under the interpreter veny checked it against. An
+    # activated environment is the user's own statement of where to run, so
+    # its python serves both branches that build nothing. With none
+    # activated, the first branch launches the target interpreter, the one
+    # the imports were classified against. Through 0.2.5 both branches
+    # launched sys.executable, which under `uv tool install veny` is veny's
+    # own private interpreter: not the Python the user chose, and without the
+    # packages an activated environment holds.
+    activated_python = _activated_python()
     if not requirements.uninstalled:
         if not settings.rawlog:
             logging.info("All required packages are already installed.")
         start_raw_time = dt.datetime.now()
         script_exit_code = run_script(
-            sys.executable,
+            activated_python
+            or environment.venv_build_interpreter(target.python_command),
             target.python_script,
             list(target.script_args),
             rawlog=settings.rawlog,
@@ -860,11 +902,11 @@ def run(
         elapsed_raw_time = dt.datetime.now() - start_raw_time
         if not settings.rawlog:
             logging.info("Runtime: %s", elapsed_raw_time)
-    elif (active_venv := last_used.active_virtualenv_dir()) is not None:
+    elif activated_python is not None:
         if not settings.rawlog:
             logging.info("Already in a virtual environment.")
         if verify.check_packages_in_venv(
-            environment.venv_python_for(active_venv),
+            activated_python,
             uninstalled=set(requirements.uninstalled),
             source_names=verify.source_import_names(
                 set(requirements.all_imports),
@@ -874,7 +916,7 @@ def run(
         ):
             start_raw_time = dt.datetime.now()
             script_exit_code = run_script(
-                sys.executable,
+                activated_python,
                 target.python_script,
                 list(target.script_args),
                 rawlog=settings.rawlog,

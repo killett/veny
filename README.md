@@ -86,6 +86,20 @@ environment with the packages it needs, and runs the script in it. Pass
 `--help` for the full flag set (`--no-cache`, `--latest`,
 `--reqs`, and others).
 
+### Which Python runs the script
+
+- If you have activated a virtual environment (`VIRTUAL_ENV` is set) and it
+  has every package the script needs, the script runs in that environment.
+  If it lacks one, veny stops and asks you to deactivate it.
+- Otherwise, if the script needs packages, it runs in a cached or newly
+  built environment made from `python3` on your `PATH`.
+- Otherwise it runs directly under `python3` from your `PATH`.
+
+`python3` here is the first of `python3` and `python3.12` on `PATH` that is
+Python 3.12 or later. Only when there is none does veny use the interpreter
+it runs on itself. A `VIRTUAL_ENV` that names a folder with no Python in it
+is ignored, with a warning.
+
 ## Virtual environment cache
 
 Each cached virtual environment carries a `veny_manifest.json` recording the
@@ -172,6 +186,9 @@ scripts/            # smoke-install.sh: wheel + console-script verification.
                     # sweep_sandbox.py: the throwaway copy of the tree the
                     # sweeps mutate, so a sweep killed mid-run never leaves
                     # a mutation in the working tree.
+                    # launch_shapes.py: installs 0.2.5 and a candidate wheel
+                    # as uv tools and checks which Python runs the script,
+                    # in seventeen shapes (release-time; needs the network).
 tests/              # pytest test suite; wheels.py builds the wheel the live
                     # environment/verify tests install, and module_analysis.py
                     # analyzes a source string the way the scanner does, for
