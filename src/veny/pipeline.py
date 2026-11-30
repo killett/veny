@@ -38,6 +38,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Iterator, Mapping
+from pathlib import Path
 
 import emmykit as ek
 
@@ -306,6 +307,38 @@ def list_packages(
         extra_requirements=extra_requirements,
     )
     return scan, requirements
+
+
+def _activated_python() -> Path | None:
+    """Return the interpreter of the environment the user activated, if any.
+
+    The one place that turns VIRTUAL_ENV into an interpreter, so the
+    interpreter the package check asks and the interpreter the script is
+    launched with cannot differ.
+
+    A VIRTUAL_ENV that names no interpreter is not an activated environment:
+    the folder was deleted, or never was a virtual environment, or its link to
+    a base Python is dangling. That gets one warning and reads as None, so the
+    run carries on as if nothing were activated instead of handing subprocess
+    a python that is not there.
+
+    Returns:
+        The activated environment's python, unresolved -- it is a symlink, and
+        Python finds the environment from the path it was started by -- or
+        None when nothing usable is activated.
+    """
+    declared = last_used.active_virtualenv_dir()
+    if declared is None:
+        return None
+    if ek.safe_is_dir(declared):
+        python = environment.venv_python_for(declared)
+        if ek.safe_is_file(python):
+            return python
+    logging.warning(
+        "VIRTUAL_ENV names %s, which has no Python interpreter in it. Ignoring it.",
+        declared,
+    )
+    return None
 
 
 def run_script(
