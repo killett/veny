@@ -19,7 +19,7 @@
     {
       "id": 3,
       "subject": "Task 3: One function names the activated interpreter",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** `pipeline._activated_python()` returns the activated environment's interpreter, or `None` (with one warning) when `VIRTUAL_ENV` names no interpreter. Nothing calls it yet; Task 4 does.\n\n**Files:**\n- Create: `tests/test_activated_python.py`\n- Modify: `src/veny/pipeline.py` (one import; one new function placed directly above `run_script`)\n\n**Acceptance Criteria:**\n- [ ] `pixi run pytest -q tests/test_activated_python.py` ends `7 passed`.\n- [ ] Before the function exists, the same command ends `7 failed`, every one with `AttributeError: module 'veny.pipeline' has no attribute '_activated_python'`.\n- [ ] Each of the six mutations in Step 5 makes the tests named beside it fail, and the file is restored after each.\n- [ ] `pixi run pytest -q` ends `629 passed, 5 xfailed`.\n\n**Verify:** `pixi run pytest -q tests/test_activated_python.py` → `7 passed`\n\n```json:metadata\n{\"files\": [\"tests/test_activated_python.py\", \"src/veny/pipeline.py\"], \"verifyCommand\": \"pixi run pytest -q tests/test_activated_python.py\", \"acceptanceCriteria\": [\"`pixi run pytest -q tests/test_activated_python.py` ends `7 passed`.\", \"Before the function exists, the same command ends `7 failed`, every one with `AttributeError: module 'veny.pipeline' has no attribute '_activated_python'`.\", \"Each of the six mutations in Step 5 makes the tests named beside it fail, and the file is restored after each.\", \"`pixi run pytest -q` ends `629 passed, 5 xfailed`.\"], \"modelTier\": \"standard\"}\n```",
       "blockedBy": [
         2
@@ -53,5 +53,5 @@
       ]
     }
   ],
-  "lastUpdated": "2026-11-30T02:17:11Z"
+  "lastUpdated": "2026-11-30T02:21:04Z"
 }
