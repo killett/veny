@@ -166,8 +166,9 @@ commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
   tasks complete. The suite is 622 → 637 passed, with the one expected
   failure it already had (row 8 of the local-module rules); mypy is at 22.
 - Live check: `scripts/launch_shapes.py` installs veny 0.2.5 and the
-  branch's wheel as uv tools and runs seventeen shapes through both. It
-  ended `32 of 32 outcomes as expected`. It needs the network and is not
+  branch's wheel as uv tools and runs seventeen shapes: fifteen through
+  both, and the two development shapes once each, against the source tree.
+  It ended `32 of 32 outcomes as expected`. It needs the network and is not
   part of `pixi run test`.
 - Release: not done. This would ship as 0.2.6; the bump, tag and release
   follow `RELEASING.md` when the owner asks. Run `scripts/launch_shapes.py`
