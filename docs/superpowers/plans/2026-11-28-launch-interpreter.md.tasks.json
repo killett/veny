@@ -46,12 +46,12 @@
     {
       "id": 6,
       "subject": "Task 6: What the user reads, and the records",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** `README.md` says which Python runs the script, and `PROGRESS.md` and the design doc say the work is implemented and what the live check showed.\n\n**Files:**\n- Modify: `README.md` (one new subsection under \"Quick usage\")\n- Modify: `PROGRESS.md` (Next action; the \"Which Python runs the script\" block; two Gotchas; one Deferred item)\n- Modify: `docs/superpowers/specs/2026-11-28-launch-interpreter-design.md` (the Status paragraph)\n\n**Acceptance Criteria:**\n- [ ] `README.md` has a `### Which Python runs the script` subsection between \"Quick usage\" and \"Virtual environment cache\", with the text in Step 1.\n- [ ] `PROGRESS.md`'s Next action names the merge and the 0.2.6 release as the owner's decision, and no line in it says the plan is unexecuted or the work unimplemented.\n- [ ] `rg -n \"not yet executed|Nothing is implemented\" PROGRESS.md docs/superpowers/specs/2026-11-28-launch-interpreter-design.md` prints nothing.\n- [ ] No file under `src/` or `tests/` changes.\n- [ ] `pixi run pytest -q` still ends `637 passed, 1 xfailed`.\n\n**Verify:** `rg -n \"not yet executed|Nothing is implemented\" PROGRESS.md docs/superpowers/specs/2026-11-28-launch-interpreter-design.md` → no output\n\n```json:metadata\n{\"files\": [\"README.md\", \"PROGRESS.md\", \"docs/superpowers/specs/2026-11-28-launch-interpreter-design.md\"], \"verifyCommand\": \"rg -n \\\"not yet executed|Nothing is implemented\\\" PROGRESS.md docs/superpowers/specs/2026-11-28-launch-interpreter-design.md\", \"acceptanceCriteria\": [\"`README.md` has a `### Which Python runs the script` subsection between \\\"Quick usage\\\" and \\\"Virtual environment cache\\\", with the text in Step 1.\", \"`PROGRESS.md`'s Next action names the merge and the 0.2.6 release as the owner's decision, and no line in it says the plan is unexecuted or the work unimplemented.\", \"`rg -n \\\"not yet executed|Nothing is implemented\\\" PROGRESS.md docs/superpowers/specs/2026-11-28-launch-interpreter-design.md` prints nothing.\", \"No file under `src/` or `tests/` changes.\", \"`pixi run pytest -q` still ends `637 passed, 1 xfailed`.\"], \"modelTier\": \"mechanical\"}\n```",
       "blockedBy": [
         5
       ]
     }
   ],
-  "lastUpdated": "2026-11-30T02:37:14Z"
+  "lastUpdated": "2026-11-30T02:47:02Z"
 }
