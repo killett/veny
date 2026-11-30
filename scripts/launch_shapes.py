@@ -11,7 +11,8 @@ sixteen shapes of docs/superpowers/specs/2026-11-28-launch-interpreter-design.md
 and one more.
 
 It installs two venys as uv tools into a scratch folder -- a baseline from
-PyPI and a candidate wheel -- runs every shape through both, and compares what
+PyPI and a candidate wheel -- runs every shape through both (the two
+development shapes run once, from the source tree), and compares what
 happened with what is expected of each. It exits 0 only if every outcome is
 the expected one, the baseline's included: a baseline that behaves
 unexpectedly means the scratch setup is not what this script assumes.

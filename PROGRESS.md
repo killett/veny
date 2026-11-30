@@ -155,11 +155,13 @@ commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
 ### Which Python runs the script (2026-11-28): implemented on branch `launch-interpreter`, not merged or released
 
 - Design doc: `docs/superpowers/specs/2026-11-28-launch-interpreter-design.md`
-  (approved 2026-11-28). On the two paths where veny builds no environment, it launches the
-  script under its own interpreter instead of the one it checked. Under
-  `uv tool install veny` that runs standard-library-only scripts on a Python
-  the user did not choose, and makes the activated-environment path fail for
-  every script that needs a package (measured on 0.2.5, sixteen shapes).
+  (approved 2026-11-28). Through 0.2.5, on the two paths where veny builds
+  no environment, it launched the script under its own interpreter instead
+  of the one it checked. Under `uv tool install veny` that ran
+  standard-library-only scripts on a Python the user did not choose, and
+  made the activated-environment path fail for every script that needed a
+  package found only in that environment (measured on 0.2.5, sixteen
+  shapes).
 - Branch: `launch-interpreter`, off `main` at `b1befce`. It holds the
   design, the plan and the plan's six tasks.
 - Plan: `docs/superpowers/plans/2026-11-28-launch-interpreter.md`, all six
@@ -172,7 +174,12 @@ commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
   part of `pixi run test`.
 - Release: not done. This would ship as 0.2.6; the bump, tag and release
   follow `RELEASING.md` when the owner asks. Run `scripts/launch_shapes.py`
-  against the release wheel first.
+  against the release wheel first. The release notes should say the
+  behaviour change in so many words: a script that needs nothing installed
+  now runs on `python3` from `PATH`, not on veny's own Python; and with an
+  environment activated, the script runs in that environment even when it
+  needs nothing installed, including an older Python, where the design's
+  "Not fixed here", item 1, applies.
 - Two prototypes were measured and thrown away; no prototype code is in the
   repository. The measuring script, the prototypes' patches and the results
   are in the gitignored `.superpowers/scratch/2026-11-28-launch-interpreter/`.
@@ -4528,6 +4535,23 @@ wiring rationale and for two Minors deliberately left unfixed.
   items). The one a user can meet is item 1: when an activated environment's
   Python is not the target interpreter, imports are still classified
   against the target. **No owner assigned.**
+- **A launch veny cannot start ends in a traceback** (found by the
+  launch-interpreter whole-branch review, 2026-11-28). `run_script` has no
+  `OSError` handling. On branch `launch-interpreter` a script that needs
+  nothing installed runs in the activated environment, so an activated
+  environment whose `bin/python` exists but cannot run (measured: not
+  executable, `PermissionError`, exit 1), or one deleted between
+  `_activated_python`'s check and the launch, gives a traceback where 0.2.5
+  ran the script under its own interpreter. Such an environment is unusable
+  without veny too. Fix: catch `OSError` in `run_script`, log the
+  interpreter's path as an error and return 1, with a test. **No owner
+  assigned.**
+- **`--justprint` does not warn about a stale `VIRTUAL_ENV`** (same review).
+  `pipeline.run` returns for `--justprint` before it calls
+  `_activated_python()`, so the dry run does not say that the activated
+  environment will be ignored, though the real run does. Fix: call it
+  before the `--justprint` return. Not a regression: 0.2.5 had no such
+  warning. **No owner assigned.**
 - **What the local-module rules work leaves wrong** (2026-11-26) is listed
   once, in the design's "Not fixed here"
   (`docs/superpowers/specs/2026-11-26-local-module-rules-design.md`, items 1

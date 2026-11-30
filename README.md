@@ -186,6 +186,9 @@ scripts/            # smoke-install.sh: wheel + console-script verification.
                     # sweep_sandbox.py: the throwaway copy of the tree the
                     # sweeps mutate, so a sweep killed mid-run never leaves
                     # a mutation in the working tree.
+                    # launch_shapes.py: installs 0.2.5 and a candidate wheel
+                    # as uv tools and checks which Python runs the script,
+                    # in seventeen shapes (release-time; needs the network).
 tests/              # pytest test suite; wheels.py builds the wheel the live
                     # environment/verify tests install, and module_analysis.py
                     # analyzes a source string the way the scanner does, for
