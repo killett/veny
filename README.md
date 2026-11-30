@@ -86,6 +86,20 @@ environment with the packages it needs, and runs the script in it. Pass
 `--help` for the full flag set (`--no-cache`, `--latest`,
 `--reqs`, and others).
 
+### Which Python runs the script
+
+- If you have activated a virtual environment (`VIRTUAL_ENV` is set) and it
+  has every package the script needs, the script runs in that environment.
+  If it lacks one, veny stops and asks you to deactivate it.
+- Otherwise, if the script needs packages, it runs in a cached or newly
+  built environment made from `python3` on your `PATH`.
+- Otherwise it runs directly under `python3` from your `PATH`.
+
+`python3` here is the first of `python3` and `python3.12` on `PATH` that is
+Python 3.12 or later. Only when there is none does veny use the interpreter
+it runs on itself. A `VIRTUAL_ENV` that names a folder with no Python in it
+is ignored, with a warning.
+
 ## Virtual environment cache
 
 Each cached virtual environment carries a `veny_manifest.json` recording the

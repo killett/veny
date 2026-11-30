@@ -44,16 +44,15 @@ gotchas ledger.
   | **4b** `docs/superpowers/plans/2026-08-21-last-used-persistence.md` (executed, complete on branch `last-used-persistence`) | The `LastUsed` persistence change (design amendment 9), which breaks the `ek.Options` coupling and deletes `run_options.py`, the `cli.Options` re-export, `pathlibcutoff` and its two readers, and the test references in both spellings. Also deletes `json_types.py` and the pickle `PATHLIB_CUTOFF`, and stops `find_match_dir_in_cache` mutating the `argparse.Namespace` (user rulings, 2026-08-21). |
   | **4c** `docs/superpowers/plans/2026-08-23-behaviour-changes-4c.md` (executed, complete on branch `behaviour-changes-4c`) | The remaining behaviour changes: the in-virtualenv guard (USER RULING 2026-08-20), `--feeling-lucky`'s missing signal normalization, latent defects 1 and 3, and the residual dead arguments. |
 
-**Next action:** **execute the plan
-`docs/superpowers/plans/2026-11-28-launch-interpreter.md`**, from its first
-unchecked task (`superpowers-extended-cc:subagent-driven-development`, or
-`superpowers-extended-cc:executing-plans <plan-path>` in a new session). It
-implements `docs/superpowers/specs/2026-11-28-launch-interpreter-design.md`,
-which the owner approved on 2026-11-28 with both of its recommendations: an
-activated environment's Python launches the script on both no-build paths
-("activated first"), and a `VIRTUAL_ENV` that names no interpreter is
-ignored with a warning. Nothing is implemented; the design and the plan are
-on branch `launch-interpreter`, off `main` at `b1befce`.
+**Next action:** **the owner decides on merging `launch-interpreter` and on
+releasing 0.2.6** (`RELEASING.md`). All six tasks of
+`docs/superpowers/plans/2026-11-28-launch-interpreter.md` are done on that
+branch. veny now launches the script under the interpreter it checked it
+against: an activated environment's Python when one is activated, otherwise
+`python3` from `PATH`. A `VIRTUAL_ENV` that names no interpreter is ignored,
+with a warning. The live check under a real tool install
+(`scripts/launch_shapes.py`) ended `32 of 32 outcomes as expected`. Nothing
+is merged, pushed or released.
 
 veny 0.2.5 is released (2026-11-28) and `main` is pushed. What that work
 leaves open is under Deferred items and in its two designs' "Not fixed
@@ -153,7 +152,7 @@ record, kept for its decisions and gotchas.
 Future releases need only: bump `__version__` in `src/veny/__init__.py`,
 commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
 
-### Which Python runs the script (2026-11-28): design approved, plan written, not yet executed
+### Which Python runs the script (2026-11-28): implemented on branch `launch-interpreter`, not merged or released
 
 - Design doc: `docs/superpowers/specs/2026-11-28-launch-interpreter-design.md`
   (approved 2026-11-28). On the two paths where veny builds no environment, it launches the
@@ -162,9 +161,17 @@ commit, tag `vX.Y.Z`, push the tag. See `RELEASING.md`.
   the user did not choose, and makes the activated-environment path fail for
   every script that needs a package (measured on 0.2.5, sixteen shapes).
 - Branch: `launch-interpreter`, off `main` at `b1befce`. It holds the
-  design, the plan and nothing else.
-- Plan: `docs/superpowers/plans/2026-11-28-launch-interpreter.md`, six
-  tasks, none started. Task state is in the `.tasks.json` beside it.
+  design, the plan and the plan's six tasks.
+- Plan: `docs/superpowers/plans/2026-11-28-launch-interpreter.md`, all six
+  tasks complete. The suite is 622 → 637 passed, with the one expected
+  failure it already had (row 8 of the local-module rules); mypy is at 22.
+- Live check: `scripts/launch_shapes.py` installs veny 0.2.5 and the
+  branch's wheel as uv tools and runs seventeen shapes through both. It
+  ended `32 of 32 outcomes as expected`. It needs the network and is not
+  part of `pixi run test`.
+- Release: not done. This would ship as 0.2.6; the bump, tag and release
+  follow `RELEASING.md` when the owner asks. Run `scripts/launch_shapes.py`
+  against the release wheel first.
 - Two prototypes were measured and thrown away; no prototype code is in the
   repository. The measuring script, the prototypes' patches and the results
   are in the gitignored `.superpowers/scratch/2026-11-28-launch-interpreter/`.
@@ -2608,6 +2615,21 @@ wiring rationale and for two Minors deliberately left unfixed.
   and left — but it means `Requirements` must not quietly normalize either
   case away, and any plan that "tidies" the record sets is making a
   behaviour change.
+- **veny keeps a script's last-used record beside the script, so two venys
+  run on one script folder share an environment** (found 2026-11-28,
+  planning the launch-interpreter work). A harness that ran 0.2.5 and a
+  candidate build on the same scratch folder, each with its own `HOME`, saw
+  the second "use existing virtual environment" from the first one's cache.
+  That is the record working as designed, but it makes a side-by-side
+  measurement lie. Give each veny under comparison its own copy of the
+  script folder; `scripts/launch_shapes.py` does.
+- **`/usr/local/bin/python3` in this container is a wrapper script, not an
+  interpreter** (found 2026-11-28). Run from `/workspace` it gave the pixi
+  environment's 3.13.14; run from a scratch folder it gave the system
+  3.11.2. A measurement that puts `/usr/local/bin` on `PATH` and runs from a
+  scratch folder therefore has a `python3` below veny's 3.12 floor, and veny
+  falls back to its own interpreter. Put a real interpreter's folder first
+  on `PATH` instead.
 
 ## Deferred items
 
@@ -4499,6 +4521,12 @@ wiring rationale and for two Minors deliberately left unfixed.
   2026-11-28 to `docs/superpowers/specs/2026-11-28-launch-interpreter-design.md`,
   which now holds both entries' facts, the live runs they asked for, and the
   workaround. See Current work.
+- **What the launch-interpreter work leaves wrong** (2026-11-28) is listed
+  once, in the design's "Not fixed here"
+  (`docs/superpowers/specs/2026-11-28-launch-interpreter-design.md`, five
+  items). The one a user can meet is item 1: when an activated environment's
+  Python is not the target interpreter, imports are still classified
+  against the target. **No owner assigned.**
 - **What the local-module rules work leaves wrong** (2026-11-26) is listed
   once, in the design's "Not fixed here"
   (`docs/superpowers/specs/2026-11-26-local-module-rules-design.md`, items 1

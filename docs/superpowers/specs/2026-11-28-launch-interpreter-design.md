@@ -3,7 +3,9 @@
 **Status:** approved by the owner on 2026-11-28, as drafted that day. Both
 decisions the draft left open went the way it recommended; see "The owner's
 decisions" at the end. Writing the plan amended three points, listed under
-"Amendments made while planning". Nothing is implemented yet. Everything in
+"Amendments made while planning". Implemented on branch `launch-interpreter`
+by `docs/superpowers/plans/2026-11-28-launch-interpreter.md`; the live check
+that plan adds ended `32 of 32 outcomes as expected`. Everything in
 "Measurements" was run, on veny 0.2.5 from PyPI and on two scratch
 prototypes.
 **Scope:** which interpreter veny launches the user's script with, on the two

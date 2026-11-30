@@ -2169,3 +2169,17 @@ Co-Authored-By: Claude <noreply@anthropic.com>"
 - Everything in the design's "Not fixed here".
 - The scratch folder `.superpowers/scratch/2026-11-28-launch-interpreter/`, which holds the measuring script and prototypes from the design stage. `scripts/launch_shapes.py` replaces it for future runs; nothing in this plan reads it.
 
+## Execution amendments
+
+1. **Task 1's `NOT_YET` mark gained `raises=AssertionError`** (Task 1's fix
+   round, `b2f5b72`). As written in Task 1, the strict mark took any
+   exception for the expected failure, so a venv that failed to build, a
+   timeout or a missing interpreter would have read as `4 xfailed`, though
+   Task 1's Step 2 calls such a failure a broken test. All four red failures
+   were `AssertionError`. Task 4's Step 6 then deleted a seven-line block, not
+   the six lines it shows.
+2. **Commit trailers name the model that made each commit** (`Claude Haiku
+   5.5`, `Claude Sonnet 5.5`, `Claude Opus 5.5`), not the
+   `Co-Authored-By: Claude <noreply@anthropic.com>` the Global Constraints
+   give. The harness's attribution line changed after the plan was written.
+
