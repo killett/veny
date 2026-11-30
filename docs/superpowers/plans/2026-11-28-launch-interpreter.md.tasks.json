@@ -28,7 +28,7 @@
     {
       "id": 4,
       "subject": "Task 4: The two launches use the checked interpreter",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** `pipeline.run` launches an activated environment's Python on both no-build paths, and the target interpreter on the first path when nothing is activated; the four real-run tests of Task 1 pass and lose their marks.\n\n**Files:**\n- Modify: `tests/test_cli_entry_point.py` (two helpers added, `_drive_main` changed, six tests changed, four tests added)\n- Modify: `src/veny/pipeline.py` (`run`: the two no-build branches; `import sys` removed)\n- Modify: `src/veny/environment.py` (`venv_build_interpreter`'s docstring, one paragraph)\n- Modify: `tests/test_launch_interpreter.py` (the `NOT_YET` mark and its four uses removed)\n\n**Acceptance Criteria:**\n- [ ] With the test changes made and the source untouched, `pixi run pytest -q tests/test_cli_entry_point.py` ends `7 failed, 45 passed`, the seven being the tests Step 2 lists.\n- [ ] With the source changed, the same command ends `52 passed`.\n- [ ] `pixi run pytest -q tests/test_launch_interpreter.py` ends `4 passed`, and the file no longer contains `NOT_YET` or `xfail`.\n- [ ] `rg -n \"sys\\.executable\" src/veny/pipeline.py` finds two lines, both comments.\n- [ ] Each of the five mutations in Step 7 makes the tests named beside it fail, and the file is restored after each.\n- [ ] `pixi run pytest -q` ends `637 passed, 1 xfailed`.\n\n**Verify:** `pixi run pytest -q tests/test_cli_entry_point.py tests/test_launch_interpreter.py` → `56 passed`\n\n```json:metadata\n{\"files\": [\"tests/test_cli_entry_point.py\", \"src/veny/pipeline.py\", \"src/veny/environment.py\", \"tests/test_launch_interpreter.py\"], \"verifyCommand\": \"pixi run pytest -q tests/test_cli_entry_point.py tests/test_launch_interpreter.py\", \"acceptanceCriteria\": [\"With the test changes made and the source untouched, `pixi run pytest -q tests/test_cli_entry_point.py` ends `7 failed, 45 passed`, the seven being the tests Step 2 lists.\", \"With the source changed, the same command ends `52 passed`.\", \"`pixi run pytest -q tests/test_launch_interpreter.py` ends `4 passed`, and the file no longer contains `NOT_YET` or `xfail`.\", \"`rg -n \\\"sys\\\\.executable\\\" src/veny/pipeline.py` finds two lines, both comments.\", \"Each of the five mutations in Step 7 makes the tests named beside it fail, and the file is restored after each.\", \"`pixi run pytest -q` ends `637 passed, 1 xfailed`.\"], \"modelTier\": \"standard\"}\n```",
       "blockedBy": [
         3
@@ -53,5 +53,5 @@
       ]
     }
   ],
-  "lastUpdated": "2026-11-30T02:21:04Z"
+  "lastUpdated": "2026-11-30T02:27:58Z"
 }
